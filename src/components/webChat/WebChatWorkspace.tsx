@@ -2,12 +2,13 @@ import './web-chat.css';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Eye, EyeOff, Copy } from 'lucide-react';
 import { useCurrentUser } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { chatAccess, chatControl, chatLocate, chatOverview, chatRotateKey, chatSaveSite, chatThread, chatThreadsFeed } from '@/lib/webChat/chat.functions';
+import { chatAccess, chatControl, chatLocate, chatOverview, chatRevealKey, chatRotateKey, chatSaveSite, chatThread, chatThreadsFeed } from '@/lib/webChat/chat.functions';
 import { settingsSchema } from '@/lib/webChat/model';
 const labels:Record<string,string>={ai:'AI tiếp nhận',human:'Sale can thiệp',captured:'Đã chuyển tín hiệu'};
 const presenceLabels:Record<string,string>={chat:'Đang chat',website:'Đang xem website',offline:'Đã rời'};
@@ -17,6 +18,25 @@ export function WebChatWorkspace(){
  const [site,setSite]=useState(''),[selected,setSelected]=useState(''),[siteFilter,setSiteFilter]=useState('all'),[filter,setFilter]=useState('all'),[presenceFilter,setPresenceFilter]=useState('all'),[search,setSearch]=useState('');
  const [view,setView]=useState<'overview'|'manage'>('overview'),[adminTab,setAdminTab]=useState<'sites'|'permissions'>('sites'),[accessBusy,setAccessBusy]=useState('');
  const [config,setConfig]=useState<any>(null),[key,setKey]=useState(''),[keySite,setKeySite]=useState(''),[busy,setBusy]=useState(false),[text,setText]=useState(''),[accessSite,setAccessSite]=useState('');
+ const [siteSecret,setSiteSecret]=useState(''),[secretVisible,setSecretVisible]=useState(false),[secretBusy,setSecretBusy]=useState(false);
+ const clearSecret=()=>{setSiteSecret('');setSecretVisible(false);};
+ async function toggleSecret(){
+  if(secretVisible){setSecretVisible(false);return;}
+  if(!config?.id)return;
+  if(siteSecret){setSecretVisible(true);return;}
+  setSecretBusy(true);
+  try{const result=await chatRevealKey({data:{site:config.id}});setSiteSecret(result.key);setSecretVisible(true);}
+  catch(e){toast.error(e instanceof Error?e.message:'Không xem được mã kết nối');}
+  finally{setSecretBusy(false);}
+ }
+ async function rotateSecret(){
+  if(!config?.id||secretBusy)return;
+  if(!window.confirm('Đổi mã kết nối cho website này? Mã cũ sẽ hết hiệu lực ngay, cần cập nhật mã mới trong plugin WordPress.'))return;
+  setSecretBusy(true);
+  try{const result=await chatRotateKey({data:{site:config.id}});setSiteSecret(result.key);setSecretVisible(true);toast.success('Đã tạo mã mới. Sao chép và cập nhật vào WordPress.');}
+  catch(e){toast.error(e instanceof Error?e.message:'Không cấp được mã');}
+  finally{setSecretBusy(false);}
+ }
  const overview=useQuery({queryKey:['wc',uid,'overview'],queryFn:()=>chatOverview(),enabled:!!uid,retry:1});
  const sites:any[]=overview.data?.sites??[];
  useEffect(()=>{if(!uid)return;const id=new URLSearchParams(window.location.search).get('conversation');if(!id)return;let live=true;void chatLocate({data:{id}}).then(r=>{if(live){setSite(r.site);setSelected(id);}}).catch(()=>toast.error('Không có quyền mở cuộc chat này'));return()=>{live=false;};},[uid]);
@@ -150,7 +170,7 @@ export function WebChatWorkspace(){
     </section>
    </div>}
   </>:overview.data?.canManage&&<section className="wc-admin rounded-xl border bg-card p-4">
-   <div className="wc-admin-top"><div><h2 className="text-lg font-semibold">Quản trị website</h2><p className="text-sm text-muted-foreground">Thêm website, cài đặt AI và cấp quyền nhân viên tại một nơi.</p></div><Button onClick={()=>setConfig(defaults())}>Thêm website</Button></div>
+   <div className="wc-admin-top"><div><h2 className="text-lg font-semibold">Quản trị website</h2><p className="text-sm text-muted-foreground">Thêm website, cài đặt AI và cấp quyền nhân viên tại một nơi.</p></div><Button onClick={()=>{clearSecret();setConfig(defaults());}}>Thêm website</Button></div>
    <div className="wc-admin-tabs" role="group" aria-label="Quản trị website">
     <button type="button" aria-pressed={adminTab==='sites'} onClick={()=>setAdminTab('sites')}>Danh sách website</button>
     <button type="button" aria-pressed={adminTab==='permissions'} onClick={()=>setAdminTab('permissions')}>Phân quyền nhân viên</button>
@@ -161,7 +181,7 @@ export function WebChatWorkspace(){
       <div className="wc-admin-name"><strong>{s.name}</strong><span className={`wc-site-status ${s.enabled?'wc-on':'wc-off'}`}>{s.enabled?'Đang bật':'Đang tắt'}</span></div>
       <div className="wc-admin-meta"><span className="wc-admin-field-label">Tên miền</span><span className="break-all">{s.domain}</span></div>
       <div className="wc-admin-meta"><span className="wc-admin-field-label">Nguồn tín hiệu</span><span>{s.source}</span></div>
-      <div className="wc-admin-actions"><Button variant="outline" onClick={()=>setConfig({...s,settings:settingsSchema.parse(s.settings)})}>Cài đặt</Button><Button variant="outline" onClick={()=>{setAdminTab('permissions');setAccessSite(s.id);}}>Phân quyền</Button></div>
+      <div className="wc-admin-actions"><Button variant="outline" onClick={()=>{clearSecret();setConfig({...s,settings:settingsSchema.parse(s.settings)});}}>Cài đặt</Button><Button variant="outline" onClick={()=>{setAdminTab('permissions');setAccessSite(s.id);}}>Phân quyền</Button></div>
      </div>)}
     </div>}
     <div className="wc-admin-footer"><a href="/downloads/suviet-base-chat.zip" download className="underline underline-offset-4">Tải plugin WordPress</a><span>Cài plugin ở WordPress → Cài đặt → Base Chat, sau đó nhập ID và mã kết nối.</span></div>
@@ -177,7 +197,7 @@ export function WebChatWorkspace(){
     </>}
    </div>}
   </section>}
-  <Dialog open={!!config} onOpenChange={v=>!v&&setConfig(null)}>
+  <Dialog open={!!config} onOpenChange={v=>{if(!v){clearSecret();setConfig(null);}}}>
    <DialogContent className="wc-settings sm:max-w-2xl">
     <DialogHeader><DialogTitle>{config?.id?'Cài đặt website':'Thêm website'}</DialogTitle></DialogHeader>
     {config&&<form className="wc-settings-form" onSubmit={e=>{e.preventDefault();void save();}}>
@@ -206,13 +226,23 @@ export function WebChatWorkspace(){
        <p className="text-xs text-muted-foreground">Chỉ nhập kiến thức công khai, được phép trả lời khách. Đốm AI không đọc dữ liệu nội bộ Base.</p>
       </div>
      </details>
-     {config.id&&<details className="wc-settings-group wc-settings-key">
-      <summary>Mã kết nối WordPress <span>Chỉ đổi khi cần thiết</span></summary>
+     {config.id&&<section className="wc-settings-group wc-settings-key">
+      <h3>Mã kết nối WordPress</h3>
       <div className="wc-settings-fields">
-       <p className="break-all text-xs">ID website: {config.id}</p>
-       <Button type="button" variant="outline" disabled={busy} onClick={async()=>{setBusy(true);try{const r=await chatRotateKey({data:{site:config.id}});setKey(r.key);setKeySite(config.id);setConfig(null);}catch{toast.error('Không cấp được mã');}finally{setBusy(false);}}}>Cấp mã mới (mã cũ sẽ hết hiệu lực)</Button>
+       <label className="wc-settings-field">ID website
+        <div className="flex min-w-0 gap-2"><Input readOnly value={config.id}/><Button type="button" variant="outline" aria-label="Sao chép ID website" onClick={()=>{void navigator.clipboard.writeText(config.id).then(()=>toast.success('Đã sao chép ID website')).catch(()=>toast.error('Không thể sao chép'));}}><Copy className="h-4 w-4"/></Button></div>
+       </label>
+       <label className="wc-settings-field">Mã kết nối
+        <div className="flex min-w-0 gap-2">
+         <Input readOnly type={secretVisible?'text':'password'} autoComplete="off" value={secretVisible?siteSecret:'••••••••••••••••'} aria-label="Mã kết nối WordPress"/>
+         <Button type="button" variant="outline" disabled={secretBusy} onClick={()=>void toggleSecret()} aria-label={secretVisible?'Ẩn mã kết nối':'Xem mã kết nối'} title={secretVisible?'Ẩn mã':'Xem mã'}>{secretVisible?<EyeOff className="h-4 w-4"/>:<Eye className="h-4 w-4"/>}</Button>
+         <Button type="button" variant="outline" disabled={!secretVisible||!siteSecret} onClick={()=>{void navigator.clipboard.writeText(siteSecret).then(()=>toast.success('Đã sao chép mã')).catch(()=>toast.error('Không thể sao chép'));}} aria-label="Sao chép mã kết nối"><Copy className="h-4 w-4"/></Button>
+        </div>
+       </label>
+       <Button type="button" variant="outline" disabled={secretBusy||busy} onClick={()=>void rotateSecret()}>{secretBusy?'Đang xử lý…':'Đổi mã kết nối'}</Button>
+       <p className="text-xs text-muted-foreground">Chỉ quản trị viên được xem mã. Đổi mã sẽ vô hiệu hóa mã cũ ngay lập tức; cần cập nhật mã mới ở WordPress → Cài đặt → Base Chat. Không chia sẻ mã công khai.</p>
       </div>
-     </details>}
+     </section>}
      <div className="wc-settings-save"><Button disabled={busy} type="submit">{busy?'Đang lưu…':'Lưu cấu hình'}</Button></div>
     </form>}
    </DialogContent>
