@@ -49,6 +49,21 @@ export const chatRotateKey=createServerFn({method:'POST'}).middleware([requireSu
   await access(context,data.site,true); const {db}=await import('./chat.server'); const wf=await import('@/lib/webForms/wf.server'); const k=wf.generateKey();
   const r=await db.from('wf_keys').update({key_hash:await wf.sha256(k.key),key_prefix:k.prefix,key_enc:await wf.seal(k.key),revoked_at:null,created_at:new Date().toISOString()}).eq('website_id',data.site).select('website_id').single();if(r.error)throw new Error('Không đổi được khóa');return {key:k.key};
 });
+/** Explicit administrator-only reveal. Never include connection secrets in overview responses. */
+export const chatRevealKey=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator(v=>z.object({site:z.string().uuid()}).parse(v))
+ .handler(async({context,data})=>{
+  await access(context,data.site,true);
+  const {db}=await import('./chat.server');
+  const {data:row,error}=await db.from('wf_keys').select('key_enc,revoked_at').eq('website_id',data.site).maybeSingle();
+  if(error||!row||row.revoked_at)throw new Error('Website chưa có mã kết nối đang hoạt động.');
+  try{
+   const {unseal}=await import('@/lib/webForms/wf.server');
+   return {key:await unseal(row.key_enc)};
+  }catch{
+   throw new Error('Mã kết nối cũ không giải mã được trên hosting hiện tại. Hãy dùng Đổi mã kết nối để tạo mã mới.');
+  }
+ });
 export const chatAccess=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(v=>z.object({site:z.string().uuid(),user:z.string().uuid().optional(),enabled:z.boolean().optional()}).parse(v)).handler(async({context,data})=>{
   await access(context,data.site,true); const {db}=await import('./chat.server');
   if(data.user){
