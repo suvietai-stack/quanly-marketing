@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-export type CenterPlanArea = 'distribution' | 'showroom';
+export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom';
 export type CenterPlanPeriod = 'month' | 'quarter' | 'year';
 export type CenterPlanAccess = Record<CenterPlanArea, boolean>;
 export type CenterPlanStatus = 'missing' | 'draft' | 'submitted' | 'changes' | 'resubmitted';
@@ -14,6 +14,9 @@ export interface CenterPlanRow {
   unit_name: string;
   can_review: boolean;
   status: CenterPlanStatus;
+  late_status: 'pending' | 'approved' | 'rejected' | 'used' | null;
+  late_request_id: string | null;
+  late_reason: string | null;
   url: string | null;
   notes: string | null;
   revision: number;
@@ -35,7 +38,7 @@ export async function centerPlanAccessRead(): Promise<CenterPlanAccess> {
   const { data, error } = await supabase.rpc('center_plan_access' as never);
   if (error) throw error;
   const result = data as unknown as Partial<CenterPlanAccess> | null;
-  return { distribution: result?.distribution === true, showroom: result?.showroom === true };
+  return { b2b: result?.b2b === true, distribution: result?.distribution === true, showroom: result?.showroom === true };
 }
 export function centerPlanAccessQuery(uid: string) {
   return queryOptions({
@@ -75,6 +78,20 @@ export async function centerPlanSave(args: {
 export async function centerPlanRequestRevision(id: string, comment: string, revision: number) {
   const { error } = await supabase.rpc('center_plan_request_revision' as never, {
     _id: id, _comment: comment, _expected_revision: revision,
+  } as never);
+  if (error) throw error;
+}
+
+export async function centerPlanRequestLate(args: {area: CenterPlanArea; kind: CenterPlanPeriod; year: number; period: number; reason: string}) {
+  const {error} = await supabase.rpc('center_plan_late_request' as never, {
+    _center: args.area, _period_kind: args.kind, _year: args.year,
+    _period: args.period, _reason: args.reason,
+  } as never);
+  if (error) throw error;
+}
+export async function centerPlanReviewLate(id: string, approve: boolean, comment: string) {
+  const {error} = await supabase.rpc('center_plan_late_review' as never, {
+    _id: id, _approve: approve, _comment: comment,
   } as never);
   if (error) throw error;
 }
