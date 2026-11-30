@@ -58,3 +58,31 @@ new commit it resets `~/base-deploy-src`, rsyncs it into `~/base-suviet-app`
 `~/base-autodeploy.log`. No SSH key or GitHub secret is needed.
 
 So a change merged into `main` is live on base.suviet.vn about 3–5 minutes later.
+
+## Base Chat encryption key (safe rotation)
+
+New website connection keys may use an independent server-only `WF_ENCRYPTION_KEY`
+in **cPanel → Setup Node.js App → Environment Variables** (a long random
+secret, not a Supabase key). Keep the value unchanged across deployments and
+hosting migrations. Restart the Node application after adding it.
+
+- Keys already stored in the original format still use
+  `SUPABASE_SERVICE_ROLE_KEY` to decrypt; setting `WF_ENCRYPTION_KEY`
+  does **not** automatically migrate old records.
+- Keys generated or rotated **after** `WF_ENCRYPTION_KEY` is configured use
+  the new `v2.` format, independent from changes to Supabase service-role keys.
+- To migrate safely, rotate each website key separately in
+  **Base → Tư vấn Website → Quản trị website → Cài đặt → Đổi mã kết nối**,
+  copy it to **WordPress → Cài đặt → Base Chat**, and verify a test chat.
+  Rotation invalidates the old plugin credential immediately.
+- If a legacy key cannot decrypt because its old Supabase service-role key is
+  unavailable, use the per-site rotation tool; never bulk-reset production keys
+  or paste service-role keys in source code or screenshots.
+- Do not rotate `WF_ENCRYPTION_KEY` without re-encrypting all current v2 keys
+  through a verified migration. Treat it as a long-lived server encryption key.
+
+Deploy validation: the AZDIGI workflow checks TypeScript, Web Chat tests,
+WordPress plugin syntax and key Showroom/navigation tests **before** publishing
+a build to `deploy-azdigi`. A successful build on the branch is not proof that
+the Node process on the host restarted: check `~/base-autodeploy.log` and the
+host application logs.
