@@ -53,6 +53,7 @@ import { Route as DesignMockupsRouteImport } from './routes/design.mockups'
 import { Route as DesignPhotoRouteImport } from './routes/design.photo'
 import { Route as DesignReportsRouteImport } from './routes/design.reports'
 import { Route as Distribution3kRouteImport } from './routes/distribution.3k'
+import { Route as DistributionPlansRouteImport } from './routes/distribution.plans'
 import { Route as FinanceAdvanceRouteImport } from './routes/finance.advance'
 import { Route as FinancePaymentRouteImport } from './routes/finance.payment'
 import { Route as FinanceSalaryRouteImport } from './routes/finance.salary'
@@ -75,6 +76,7 @@ import { Route as SaoLeaderboardRouteImport } from './routes/sao.leaderboard'
 import { Route as SaoShopRouteImport } from './routes/sao.shop'
 import { Route as SettingsKpiV2RouteImport } from './routes/settings_.kpi-v2'
 import { Route as Showroom3kRouteImport } from './routes/showroom_.3k'
+import { Route as ShowroomPlansRouteImport } from './routes/showroom_.plans'
 import { Route as ShowroomShiftsRouteImport } from './routes/showroom_.shifts'
 import { Route as ShowroomSuppliersRouteImport } from './routes/showroom_.suppliers'
 import { Route as SignalsIndexRouteImport } from './routes/signals.index'
@@ -322,6 +324,11 @@ const Distribution3kRoute = Distribution3kRouteImport.update({
   path: '/distribution/3k',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DistributionPlansRoute = DistributionPlansRouteImport.update({
+  id: '/distribution/plans',
+  path: '/distribution/plans',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinanceAdvanceRoute = FinanceAdvanceRouteImport.update({
   id: '/finance/advance',
   path: '/finance/advance',
@@ -430,6 +437,11 @@ const SettingsKpiV2Route = SettingsKpiV2RouteImport.update({
 const Showroom3kRoute = Showroom3kRouteImport.update({
   id: '/showroom_/3k',
   path: '/showroom/3k',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShowroomPlansRoute = ShowroomPlansRouteImport.update({
+  id: '/showroom_/plans',
+  path: '/showroom/plans',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShowroomShiftsRoute = ShowroomShiftsRouteImport.update({
@@ -612,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/design/photo': typeof DesignPhotoRoute
   '/design/reports': typeof DesignReportsRoute
   '/distribution/3k': typeof Distribution3kRoute
+  '/distribution/plans': typeof DistributionPlansRoute
   '/finance/advance': typeof FinanceAdvanceRoute
   '/finance/payment': typeof FinancePaymentRoute
   '/finance/salary': typeof FinanceSalaryRoute
@@ -630,6 +643,7 @@ export interface FileRoutesByFullPath {
   '/sao/shop': typeof SaoShopRoute
   '/settings/kpi-v2': typeof SettingsKpiV2Route
   '/showroom/3k': typeof Showroom3kRoute
+  '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
   '/showroom/suppliers': typeof ShowroomSuppliersRoute
   '/signals/report': typeof SignalsReportRoute
@@ -706,6 +720,7 @@ export interface FileRoutesByTo {
   '/design/photo': typeof DesignPhotoRoute
   '/design/reports': typeof DesignReportsRoute
   '/distribution/3k': typeof Distribution3kRoute
+  '/distribution/plans': typeof DistributionPlansRoute
   '/finance/advance': typeof FinanceAdvanceRoute
   '/finance/payment': typeof FinancePaymentRoute
   '/finance/salary': typeof FinanceSalaryRoute
@@ -724,6 +739,7 @@ export interface FileRoutesByTo {
   '/sao/shop': typeof SaoShopRoute
   '/settings/kpi-v2': typeof SettingsKpiV2Route
   '/showroom/3k': typeof Showroom3kRoute
+  '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
   '/showroom/suppliers': typeof ShowroomSuppliersRoute
   '/signals/report': typeof SignalsReportRoute
@@ -801,6 +817,7 @@ export interface FileRoutesById {
   '/design/photo': typeof DesignPhotoRoute
   '/design/reports': typeof DesignReportsRoute
   '/distribution/3k': typeof Distribution3kRoute
+  '/distribution/plans': typeof DistributionPlansRoute
   '/finance/advance': typeof FinanceAdvanceRoute
   '/finance/payment': typeof FinancePaymentRoute
   '/finance/salary': typeof FinanceSalaryRoute
@@ -819,6 +836,7 @@ export interface FileRoutesById {
   '/sao/shop': typeof SaoShopRoute
   '/settings_/kpi-v2': typeof SettingsKpiV2Route
   '/showroom_/3k': typeof Showroom3kRoute
+  '/showroom_/plans': typeof ShowroomPlansRoute
   '/showroom_/shifts': typeof ShowroomShiftsRoute
   '/showroom_/suppliers': typeof ShowroomSuppliersRoute
   '/signals/report': typeof SignalsReportRoute
@@ -897,6 +915,7 @@ export interface FileRouteTypes {
     | '/design/photo'
     | '/design/reports'
     | '/distribution/3k'
+    | '/distribution/plans'
     | '/finance/advance'
     | '/finance/payment'
     | '/finance/salary'
@@ -915,6 +934,7 @@ export interface FileRouteTypes {
     | '/sao/shop'
     | '/settings/kpi-v2'
     | '/showroom/3k'
+    | '/showroom/plans'
     | '/showroom/shifts'
     | '/showroom/suppliers'
     | '/signals/report'
@@ -991,6 +1011,7 @@ export interface FileRouteTypes {
     | '/design/photo'
     | '/design/reports'
     | '/distribution/3k'
+    | '/distribution/plans'
     | '/finance/advance'
     | '/finance/payment'
     | '/finance/salary'
@@ -1009,6 +1030,7 @@ export interface FileRouteTypes {
     | '/sao/shop'
     | '/settings/kpi-v2'
     | '/showroom/3k'
+    | '/showroom/plans'
     | '/showroom/shifts'
     | '/showroom/suppliers'
     | '/signals/report'
@@ -1085,6 +1107,7 @@ export interface FileRouteTypes {
     | '/design/photo'
     | '/design/reports'
     | '/distribution/3k'
+    | '/distribution/plans'
     | '/finance/advance'
     | '/finance/payment'
     | '/finance/salary'
@@ -1103,6 +1126,7 @@ export interface FileRouteTypes {
     | '/sao/shop'
     | '/settings_/kpi-v2'
     | '/showroom_/3k'
+    | '/showroom_/plans'
     | '/showroom_/shifts'
     | '/showroom_/suppliers'
     | '/signals/report'
@@ -1180,6 +1204,7 @@ export interface RootRouteChildren {
   DesignPhotoRoute: typeof DesignPhotoRoute
   DesignReportsRoute: typeof DesignReportsRoute
   Distribution3kRoute: typeof Distribution3kRoute
+  DistributionPlansRoute: typeof DistributionPlansRoute
   FinanceAdvanceRoute: typeof FinanceAdvanceRoute
   FinancePaymentRoute: typeof FinancePaymentRoute
   FinanceSalaryRoute: typeof FinanceSalaryRoute
@@ -1198,6 +1223,7 @@ export interface RootRouteChildren {
   SaoShopRoute: typeof SaoShopRoute
   SettingsKpiV2Route: typeof SettingsKpiV2Route
   Showroom3kRoute: typeof Showroom3kRoute
+  ShowroomPlansRoute: typeof ShowroomPlansRoute
   ShowroomShiftsRoute: typeof ShowroomShiftsRoute
   ShowroomSuppliersRoute: typeof ShowroomSuppliersRoute
   SignalsReportRoute: typeof SignalsReportRoute
@@ -1542,6 +1568,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Distribution3kRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/distribution/plans': {
+      id: '/distribution/plans'
+      path: '/distribution/plans'
+      fullPath: '/distribution/plans'
+      preLoaderRoute: typeof DistributionPlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finance/advance': {
       id: '/finance/advance'
       path: '/finance/advance'
@@ -1694,6 +1727,13 @@ declare module '@tanstack/react-router' {
       path: '/showroom/3k'
       fullPath: '/showroom/3k'
       preLoaderRoute: typeof Showroom3kRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/showroom_/plans': {
+      id: '/showroom_/plans'
+      path: '/showroom/plans'
+      fullPath: '/showroom/plans'
+      preLoaderRoute: typeof ShowroomPlansRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/showroom_/shifts': {
@@ -1924,6 +1964,7 @@ const rootRouteChildren: RootRouteChildren = {
   DesignPhotoRoute: DesignPhotoRoute,
   DesignReportsRoute: DesignReportsRoute,
   Distribution3kRoute: Distribution3kRoute,
+  DistributionPlansRoute: DistributionPlansRoute,
   FinanceAdvanceRoute: FinanceAdvanceRoute,
   FinancePaymentRoute: FinancePaymentRoute,
   FinanceSalaryRoute: FinanceSalaryRoute,
@@ -1942,6 +1983,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaoShopRoute: SaoShopRoute,
   SettingsKpiV2Route: SettingsKpiV2Route,
   Showroom3kRoute: Showroom3kRoute,
+  ShowroomPlansRoute: ShowroomPlansRoute,
   ShowroomShiftsRoute: ShowroomShiftsRoute,
   ShowroomSuppliersRoute: ShowroomSuppliersRoute,
   SignalsReportRoute: SignalsReportRoute,

@@ -2,7 +2,7 @@ import { createCoalescer } from "./singleFlight";
 import { mergeAccess, shouldRefresh, authEventAction } from './accessCache';
 import { create } from "zustand";
 import { supabase } from "@/integrations/supabase/client";
-import type { EffectiveBizAccess } from '@/lib/biz/access';
+import { isBusinessScopedPermission, type EffectiveBizAccess } from '@/lib/biz/access';
 import type { EffectiveAccess } from '@/lib/basePermissions/types';
 import { VERIFIED_APPOINTMENT_PERMISSIONS } from '@/lib/basePermissions/titleRoles';
 import {
@@ -1524,12 +1524,15 @@ export function useCurrentUser() {
     // Khớp private.has_permission: tài khoản không hoạt động không có quyền nào, kể cả Super Admin.
     if (!u || u.status !== 'Đang hoạt động') return false;
     if (isSuperAdmin) return true;
+    // Business and personal 3K are authoritative in biz_effective_access.
+    // General Base navigation may contain a stale/unsupported business decision;
+    // never let it hide permissions already verified by the Business server RPC.
+    if (isBusinessScopedPermission(key))
+      return bizAccess?.user_id === u.id && bizAccess.permissions.includes(key) || false;
     const effective = baseAccess?.user_id === u.id ? verifiedPermission(baseAccess, key) : undefined;
     if (effective !== undefined) return effective;
     // New supported permissions fail closed while their authoritative read is unavailable.
     if ([...VERIFIED_APPOINTMENT_PERMISSIONS,'sale_work.access','sale_work.view_own','sale_work.manage_settings','sale_work.manage_credentials','sale_work.view_audit','biz.crm_use','org.view','org.assign_staff','org.appoint_manager','org.view_history'].includes(key) && baseAccess?.user_id !== u.id) return false;
-    // Quyền Kinh doanh/3K lấy từ quyền hiệu lực máy chủ (Cơ cấu tổ chức), không từ Role tổng.
-    if (key.startsWith('biz.') || key.startsWith('k3.')) return bizAccess?.user_id === u.id && bizAccess.permissions.includes(key) || false;
     // Backend không bắt buộc quyền cha khi thực thi — frontend cũng không chặn để hai bên nhất quán.
     // (PERMISSION_DEPENDS chỉ còn là gợi ý khi soạn Role qua auditDependencies.)
     return hasRaw(resolvePermKey(key));

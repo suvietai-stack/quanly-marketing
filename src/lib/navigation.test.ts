@@ -88,6 +88,17 @@ describe('Presentation-only navigation', () => {
     expect(paths(access(['k3hub.use'], { isSuperAdmin: true }))).not.toContain('/biz/3k');
     expect(paths(access([], { isSuperAdmin: true }))).not.toContain('/orders');
   });
+  it('shows plans only in the authenticated center while admin can open every center', () => {
+    expect(paths(access(['k3hub.biz']))).not.toContain('/distribution/plans');
+    expect(paths(access(['showroom.view']))).not.toContain('/showroom/plans');
+    expect(paths(access([], { centerPlanAreas: { distribution: true } }))).toContain('/distribution/plans');
+    expect(paths(access([], { centerPlanAreas: { distribution: true } }))).not.toContain('/showroom/plans');
+    expect(paths(access([], { centerPlanAreas: { showroom: true } }))).toContain('/showroom/plans');
+    const admin = paths(access([], { isSuperAdmin: true }));
+    expect(admin).toContain('/biz/plans');
+    expect(admin).toContain('/distribution/plans');
+    expect(admin).toContain('/showroom/plans');
+  });
   it('has no duplicate live destinations and all old destinations resolve to existing routes', () => {
     const destinations = navigationGroups.flatMap(g => g.items).filter(i => !i.comingSoon).map(i => i.to);
     expect(new Set(destinations).size).toBe(destinations.length);

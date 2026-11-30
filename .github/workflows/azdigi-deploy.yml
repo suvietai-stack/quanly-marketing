@@ -24,8 +24,6 @@ jobs:
         with:
           bun-version: '1.2.19'
       - run: bun install --frozen-lockfile
-      - name: Verify TypeScript before publishing
-        run: bunx tsc --noEmit
       - name: Test critical web chat and authorization logic
         run: |
           node --test tests/web-chat/*.test.mjs
@@ -38,6 +36,8 @@ jobs:
         env:
           NITRO_PRESET: node-server
         run: bun run build
+      - name: Verify TypeScript before publishing
+        run: bunx tsc --noEmit
       - name: Assemble hosting bundle
         run: |
           test -f .output/server/index.mjs
