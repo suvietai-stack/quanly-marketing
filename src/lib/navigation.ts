@@ -1,7 +1,7 @@
 import { BookOpenText, MessageCircleHeart, LayoutDashboard, ListChecks, Building2, Globe, Share2, MapPin, Video, Palette, Camera, BarChart3, Target, Settings, FileText, Radar, ClipboardCheck, PackageSearch, Truck, BanknoteArrowDown, Star, Gift, Wallet, Fingerprint, Trophy, Briefcase, Store, Megaphone, Users, MessageSquare, Package, CalendarDays, type LucideIcon } from 'lucide-react';
 import type { PermissionKey } from '@/lib/auth';
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; kpi?: boolean; adminOnly?: boolean; comingSoon?: boolean };
+export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; kpi?: boolean; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' };
 export type NavGroup = { label: string; icon?: LucideIcon; items: NavItem[]; comingSoon?: boolean };
 export const navigationGroups: NavGroup[] = [
   { label: "Điều hành", icon: LayoutDashboard, items: [
@@ -31,9 +31,11 @@ export const navigationGroups: NavGroup[] = [
   ] },
   { label: "Phân Phối", icon: Package, items: [
     { to: "/distribution/3k", label: "3K Phân Phối", icon: ClipboardCheck, anyPerm: ["k3hub.biz", "k3hub.use"] },
+    { to: "/distribution/plans", label: "Kế hoạch", icon: FileText, centerPlanArea: 'distribution' },
   ] },
   { label: "Showroom", icon: Store, items: [
     { to: "/showroom", label: "Tổng quan Showroom", icon: Store, perm: "showroom.view" },
+    { to: "/showroom/plans", label: "Kế hoạch", icon: FileText, centerPlanArea: 'showroom' },
     { to: "/showroom/3k", label: "3K Showroom", icon: ClipboardCheck, perm: "showroom.k3.use" },
     { to: "/showroom/shifts", label: "Lịch trực Showroom", icon: CalendarDays, anyPerm: ["showroom.shift.view","showroom.shift.view_all"] },
   ] },
@@ -86,7 +88,7 @@ export const navigationGroups: NavGroup[] = [
     { to: "/ai-knowledge", label: "Kho kiến thức AI", icon: BookOpenText, adminOnly: true },
   ] },
 ];
-export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; designTeam?: boolean; isKpiAdmin: boolean; isKpiManager: boolean; kpiEnabled: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean };
+export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; isKpiAdmin: boolean; isKpiManager: boolean; kpiEnabled: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean };
 export function visibleNavigation(access: NavigationAccess): NavGroup[] {
   const { can, isSuperAdmin, isKpiAdmin } = access;
   // The cross-module approval aggregation may be slow/unavailable; capability to
@@ -104,6 +106,7 @@ export function visibleNavigation(access: NavigationAccess): NavGroup[] {
       (!it.to.startsWith('/design/') || !['/design/photo','/design/marketing','/design/mockups'].includes(it.to) ||
         (!['photo','marketing_design','order_mockup'].some(f=>can(`order.${f}.view`) || can(`order.${f}.create`)) || ['view','create'].some(action=>can(`order.${it.to==='/design/photo'?'photo':it.to==='/design/marketing'?'marketing_design':'order_mockup'}.${action}`)))) &&
       (!it.perm || can(it.perm)) &&
+      (!it.centerPlanArea || isSuperAdmin || access.centerPlanAreas?.[it.centerPlanArea] === true) &&
       (!it.anyPerm || (isSuperAdmin && it.to.startsWith('/biz')) ||
         (it.to === '/biz/approvals' && access.hasAssignedApprovals) ||
         (isKpiAdmin && it.kpi) || it.anyPerm.some(can)) &&
