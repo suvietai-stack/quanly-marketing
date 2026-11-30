@@ -210,6 +210,27 @@ BEGIN
  IF d.revision<>_expected_revision THEN RAISE EXCEPTION 'Hồ sơ đã thay đổi. Hãy tải lại.'; END IF;
  IF d.status NOT IN ('draft','changes') THEN
   RAISE EXCEPTION 'Kế hoạch đã nộp; chỉ chỉnh sửa khi quản lý yêu cầu.'; END IF;
+ -- Same authoritative business submission window for all 3 centers;
+ -- never bypass late-approval rules when moving from the old B2B form.
+ IF _submit AND d.first_submitted_at IS NULL THEN
+   DECLARE phase_ text; approval_id uuid;
+   BEGIN
+     phase_:=public.biz_any_phase('plan',_period_kind,_year,_period,now());
+     IF phase_='not_open' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch chưa mở.'; END IF;
+     IF phase_='closed' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch đã đóng.'; END IF;
+     IF phase_='overdue' THEN
+       SELECT id INTO approval_id FROM public.biz_late_requests
+       WHERE user_id=u AND kind='plan' AND period_kind=_period_kind
+         AND year=_year AND period=_period AND status='approved'
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+       IF approval_id IS NULL THEN
+         RAISE EXCEPTION 'Đã quá hạn. Cần được duyệt nộp bù trước khi nộp kế hoạch.';
+       END IF;
+       UPDATE public.biz_late_requests SET status='used',used_at=now()
+       WHERE id=approval_id;
+     END IF;
+   END;
+ END IF;
  UPDATE public.center_plan_documents SET url=nullif(link_,''),notes=nullif(btrim(coalesce(_notes,'')),''),
  status=CASE WHEN _submit AND d.status='changes' THEN 'resubmitted'
   WHEN _submit THEN 'submitted' ELSE d.status END,
