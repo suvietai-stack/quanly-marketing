@@ -22,21 +22,34 @@ export async function sha256(text: string) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))));
 }
 
-/** Khóa mã hóa website: dẫn xuất từ service role key, giống cách FBL dùng META_APP_SECRET. */
-async function aesKey() {
-  const s = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-  if (!s) throw new Error("Thiếu khóa mã hóa phía máy chủ");
-  const h = await crypto.subtle.digest("SHA-256", enc.encode("wf-key:" + s));
+/** Independent key for NEW website secrets. Legacy records remain decryptable. */
+async function aesKey(secret: string, domain: string) {
+  if (!secret) throw new Error("Thiếu khóa mã hóa phía máy chủ");
+  const h = await crypto.subtle.digest("SHA-256", enc.encode(domain + secret));
   return crypto.subtle.importKey("raw", h, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+function legacyKey() {
+  return process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim() || "";
+}
+function dedicatedKey() {
+  return process.env["WF_ENCRYPTION_KEY"]?.trim() || "";
 }
 export async function seal(text: string) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(), enc.encode(text)));
-  return `${b64(iv)}.${b64(ct)}`;
+  const dedicated = dedicatedKey();
+  // Without WF_ENCRYPTION_KEY, keep the original record format and behavior.
+  const key = dedicated ? await aesKey(dedicated, "wf-v2:") : await aesKey(legacyKey(), "wf-key:");
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(text)));
+  return `${dedicated ? "v2." : ""}${b64(iv)}.${b64(ct)}`;
 }
 export async function unseal(v: string) {
-  const [iv, ct] = v.split(".");
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await aesKey(), unb64(ct));
+  const versioned = v.startsWith("v2.");
+  const parts = v.split(".");
+  if ((versioned && parts.length !== 3) || (!versioned && parts.length !== 2)) throw new Error("Mã hóa website không hợp lệ");
+  const [iv, ct] = versioned ? parts.slice(1) : parts;
+  const secret = versioned ? dedicatedKey() : legacyKey();
+  const key = await aesKey(secret, versioned ? "wf-v2:" : "wf-key:");
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, key, unb64(ct));
   return new TextDecoder().decode(pt);
 }
 
