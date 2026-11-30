@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, ExternalLink, RefreshCw, Send, Pencil, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useCurrentUser } from '@/lib/auth';
 import { googleDocsOk, periodLabel } from '@/lib/biz/documents';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   CENTER_PLAN_STATUS, centerPlanAccessQuery, centerPlanRowsQuery,
-  centerPlanRequestRevision, centerPlanSave,
+  centerPlanRequestRevision, centerPlanRequestLate, centerPlanReviewLate, centerPlanSave,
   type CenterPlanArea, type CenterPlanPeriod, type CenterPlanRow,
 } from '@/lib/centerPlans/queries';
 
@@ -23,6 +23,7 @@ function vnPeriod() {
   return { year: value('year'), month: value('month') };
 }
 const humanArea: Record<CenterPlanArea, string> = {
+  b2b: 'Kinh doanh B2B',
   distribution: 'Phân Phối',
   showroom: 'Showroom',
 };
@@ -35,6 +36,7 @@ function PlanStatus({ status }: { status: CenterPlanRow['status'] }) {
 
 export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const uid = useAuth(s => s.currentUserId) ?? '';
+  const {isSuperAdmin} = useCurrentUser();
   const current = vnPeriod();
   const [kind, setKind] = useState<CenterPlanPeriod>('month');
   const [year, setYear] = useState(current.year);
@@ -44,16 +46,20 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const [notes, setNotes] = useState('');
   const [reviewTarget, setReviewTarget] = useState<CenterPlanRow | null>(null);
   const [reviewComment, setReviewComment] = useState('');
+  const [lateOpen, setLateOpen] = useState(false);
+  const [lateReason, setLateReason] = useState('');
   const qc = useQueryClient();
 
   const access = useQuery({ ...centerPlanAccessQuery(uid), enabled: !!uid });
   const allowed = access.data?.[area] === true;
   const query = useQuery({ ...centerPlanRowsQuery(uid, area, kind, year, period), enabled: !!uid && allowed });
-  const rows = useMemo(() => query.data ?? [], [query.data]);
+  const rows = useMemo(() => query.data?.rows ?? [], [query.data]);
+  const phase = query.data?.phase;
   const mine = rows.find(r => r.user_id === uid);
   const others = rows.filter(r => r.user_id !== uid);
   const maxPeriod = kind === 'month' ? 12 : kind === 'quarter' ? 4 : 1;
   const canEdit = !!mine && ['missing', 'draft', 'changes'].includes(mine.status);
+  const canSubmit = canEdit && (mine?.first_submitted_at != null || phase === 'open' || phase === 'none' || (phase === 'overdue' && mine?.late_status === 'approved'));
   const refresh = () => qc.invalidateQueries({ queryKey: ['center-plans', uid, area] });
 
   const save = useMutation({
@@ -76,6 +82,24 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
       toast.success('Đã gửi yêu cầu chỉnh sửa.');
       setReviewTarget(null);
       setReviewComment('');
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const late = useMutation({
+    mutationFn: () => centerPlanRequestLate({area,kind,year,period,reason:lateReason.trim()}),
+    onSuccess: async () => {
+      await refresh();
+      setLateOpen(false);
+      setLateReason('');
+      toast.success('Đã gửi yêu cầu nộp bù cho quản lý.');
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const lateReview = useMutation({
+    mutationFn: ({id, approve}: {id: string; approve: boolean}) => centerPlanReviewLate(id,approve,''),
+    onSuccess: async () => {
+      await refresh();
+      toast.success('Đã xử lý yêu cầu nộp bù.');
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -129,11 +153,19 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
           </div>
           {mine && <PlanStatus status={mine.status} />}
         </div>
-        {!mine && <p role="alert" className="text-sm text-muted-foreground">Không tìm thấy vị trí nộp kế hoạch đang hiệu lực. Kiểm tra Cơ cấu tổ chức.</p>}
+        {!mine && !isSuperAdmin && <p role="alert" className="text-sm text-muted-foreground">Không tìm thấy vị trí nộp kế hoạch đang hiệu lực. Kiểm tra Cơ cấu tổ chức.</p>}
+        {!mine && isSuperAdmin && <p className="text-sm text-muted-foreground">Quản trị tổng: đang xem đầy đủ nhân sự và kế hoạch của hệ này.</p>}
+        {phase === 'not_open' && <p className="text-xs text-muted-foreground">Kỳ nộp chưa mở. Có thể lưu nháp trước.</p>}
+        {phase === 'closed' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Kỳ nộp đã đóng. Không thể nộp lần đầu.</p>}
+        {phase === 'overdue' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Đã quá hạn nộp trực tiếp. Cần quản lý duyệt nộp bù.</p>}
+        {mine?.late_status === 'pending' && <p className="text-xs text-muted-foreground">Đang chờ quản lý duyệt nộp bù.</p>}
+        {mine?.late_status === 'approved' && <p className="text-xs text-success">Đã được duyệt nộp bù; có thể nộp trước khi đóng kỳ.</p>}
         {mine?.review_comment && mine.status === 'changes' && <p className="text-sm text-destructive">Yêu cầu chỉnh sửa: {mine.review_comment}</p>}
         {mine?.last_submitted_at && <p className="text-xs text-muted-foreground">Gửi gần nhất: {new Date(mine.last_submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
         <div className="flex flex-wrap gap-2">
           {canEdit && <Button onClick={openEditor}><Pencil className="mr-2 h-4 w-4" />{mine?.status === 'changes' ? 'Sửa và nộp lại' : mine?.status === 'draft' ? 'Tiếp tục kế hoạch' : 'Tạo kế hoạch'}</Button>}
+          {canEdit && !mine?.first_submitted_at && phase === 'overdue' && (!mine?.late_status || mine.late_status === 'rejected') &&
+            <Button variant="outline" onClick={() => setLateOpen(true)}>Xin nộp bù</Button>}
           {mine?.url && googleDocsOk(mine.url) && <Button variant="outline" asChild><a href={mine.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Mở Google Docs</a></Button>}
         </div>
         <p className="text-xs text-muted-foreground">Kế hoạch nộp bằng Google Docs. Sau khi nộp, chỉ chỉnh sửa được nếu quản lý yêu cầu.</p>
@@ -145,9 +177,14 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {others.map(row => <div key={row.user_id} className="rounded-xl border bg-card p-4 space-y-3">
             <div className="flex flex-wrap justify-between gap-2"><div className="min-w-0"><p className="font-medium break-words">{row.employee_name}</p><p className="text-xs text-muted-foreground">{row.unit_name}</p></div><PlanStatus status={row.status} /></div>
+            {row.late_status === 'pending' && <p className="text-xs text-warning">Xin nộp bù: {row.late_reason}</p>}
             {row.last_submitted_at && <p className="text-xs text-muted-foreground">Nộp: {new Date(row.last_submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
             <div className="flex flex-wrap gap-2">
               {row.url && googleDocsOk(row.url) && <Button variant="outline" size="sm" asChild><a href={row.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Xem kế hoạch</a></Button>}
+              {row.can_review && row.late_request_id && row.late_status === 'pending' && <Button size="sm" variant="outline" disabled={lateReview.isPending}
+                onClick={() => lateReview.mutate({id:row.late_request_id!,approve:true})}>Duyệt nộp bù</Button>}
+              {row.can_review && row.late_request_id && row.late_status === 'pending' && <Button size="sm" variant="outline" disabled={lateReview.isPending}
+                onClick={() => lateReview.mutate({id:row.late_request_id!,approve:false})}>Từ chối nộp bù</Button>}
               {row.can_review && row.id && ['submitted','resubmitted'].includes(row.status) &&
                 <Button variant="outline" size="sm" onClick={() => { setReviewTarget(row); setReviewComment(''); }}><RotateCcw className="mr-2 h-4 w-4" />Yêu cầu sửa</Button>}
             </div>
@@ -168,9 +205,19 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
           <Textarea id="center-plan-notes" value={notes} onChange={e => setNotes(e.target.value)} maxLength={5000} rows={3} />
           <div className="flex flex-wrap gap-2 pt-3 border-t">
             <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate({ submit: false })}><FileText className="mr-2 h-4 w-4" />Lưu nháp</Button>
-            <Button disabled={save.isPending || !googleDocsOk(url)} onClick={() => save.mutate({ submit: true })}><Send className="mr-2 h-4 w-4" />{mine?.status === 'changes' ? 'Nộp lại' : 'Nộp kế hoạch'}</Button>
+            <Button disabled={save.isPending || !canSubmit || !googleDocsOk(url)} onClick={() => save.mutate({ submit: true })}><Send className="mr-2 h-4 w-4" />{mine?.status === 'changes' ? 'Nộp lại' : 'Nộp kế hoạch'}</Button>
           </div>
         </div>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={lateOpen} onOpenChange={v => { if (!late.isPending) setLateOpen(v); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Xin nộp bù kế hoạch</DialogTitle>
+          <DialogDescription>{periodLabel(kind, year, period)} · {humanArea[area]}. Quản lý trong cây tổ chức sẽ xem và xử lý yêu cầu.</DialogDescription></DialogHeader>
+        <Textarea aria-label="Lý do xin nộp bù" rows={4} maxLength={2000}
+          value={lateReason} onChange={e => setLateReason(e.target.value)}
+          placeholder="Trình bày lý do xin nộp bù…" />
+        <Button disabled={late.isPending || lateReason.trim().length < 5} onClick={() => late.mutate()}>Gửi yêu cầu</Button>
       </DialogContent>
     </Dialog>
     <Dialog open={!!reviewTarget} onOpenChange={v => { if (!v && !review.isPending) setReviewTarget(null); }}>
