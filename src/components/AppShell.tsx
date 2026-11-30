@@ -80,15 +80,32 @@ export function AppShell({ children }: { children: ReactNode }) {
   const baseAccess = useAuth(s => s.baseAccess);
   useEffect(() => {
     if (!user?.id) return;
-    const refresh = () => { if (document.visibilityState === 'visible') void useAuth.getState().refreshBaseAccess(); };
-    // Máy chủ vẫn kiểm tra quyền mỗi thao tác; làm mới định kỳ chỉ để menu cập nhật, nên giãn 2 phút + khi quay lại tab.
+    // Business permissions are a separate server snapshot. Refresh both snapshots
+    // on focus/visibility so newly appointed sales staff see their menu without relogging.
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const state = useAuth.getState();
+      void state.refreshBaseAccess();
+      void state.refreshBizAccess();
+    };
+    // Both methods are coalesced and throttled (minimum gap 60s), not per-action RPCs.
     const timer = setInterval(refresh, 120000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener('focus', refresh);
-    const boundary = baseAccess?.next_transition_at ? Math.max(0, new Date(baseAccess.next_transition_at).getTime() - Date.now() + 100) : null;
-    const transition = boundary !== null && boundary < 2147483647 ? setTimeout(() => void useAuth.getState().refreshBaseAccess(true), boundary) : null;
+    const upcoming = [baseAccess?.next_transition_at, bizAccess?.next_change]
+      .filter((at): at is string => !!at)
+      .map(at => new Date(at).getTime())
+      .filter(Number.isFinite);
+    const boundary = upcoming.length ? Math.max(0, Math.min(...upcoming) - Date.now() + 100) : null;
+    const transition = boundary !== null && boundary < 2147483647
+      ? setTimeout(() => {
+          const state = useAuth.getState();
+          void state.refreshBaseAccess(true);
+          void state.refreshBizAccess(true);
+        }, boundary)
+      : null;
     return () => { clearInterval(timer); if (transition !== null) clearTimeout(transition); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, [user?.id, baseAccess?.next_transition_at]);
+  }, [user?.id, baseAccess?.next_transition_at, bizAccess?.next_change]);
   const launcherAccessReady = !!user && (isSuperAdmin || (bizAccess?.user_id === user.id && baseAccess?.user_id === user.id)) && approvals.isSuccess && !!approvals.data;
   const logout = useAuth((s) => s.logout);
   const brand = useBranding();
