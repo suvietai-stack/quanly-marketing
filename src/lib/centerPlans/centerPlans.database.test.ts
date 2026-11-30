@@ -106,7 +106,7 @@ beforeAll(async()=>{
   for (const block of blocks) {
     if (!block.trim()) continue;
     try { await db.exec(block); }
-    catch (e) { console.error('CENTER_PLAN_FAILED_SQL:', block.trim().slice(0, 140)); throw e; }
+    catch (e) { console.error('CENTER_PLAN_FAILED_SQL:', block.trim().slice(0, 140), 'BLOCK_LENGTH:',block.length, 'BLOCK_END:',block.trim().slice(-300), 'PG_ERROR:', JSON.stringify(e, Object.getOwnPropertyNames(e as object))); throw e; }
   }
   console.log('CENTER_PLAN_STAGE: migration passed');
 },60000);
