@@ -1,0 +1,211 @@
+-- Independent plan submissions for Distribution and Showroom (BTC).
+-- B2B keeps its established biz_documents workflow. No existing plan row is changed.
+-- Only current canonical position-role assignments may submit/review.
+BEGIN;
+SET LOCAL lock_timeout='5s';
+SET LOCAL statement_timeout='60s';
+
+CREATE TABLE IF NOT EXISTS public.center_plan_documents (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ center text NOT NULL CHECK (center IN ('distribution','showroom')),
+ user_id uuid NOT NULL REFERENCES public.profiles(id),
+ unit_id text NOT NULL REFERENCES public.org_units(id),
+ period_kind text NOT NULL CHECK (period_kind IN ('month','quarter','year')),
+ year integer NOT NULL CHECK (year BETWEEN 2000 AND 2200),
+ period integer NOT NULL,
+ url text,
+ notes text,
+ status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','changes','resubmitted')),
+ revision integer NOT NULL DEFAULT 0 CHECK (revision >= 0),
+ first_submitted_at timestamptz,
+ last_submitted_at timestamptz,
+ review_comment text,
+ requested_by uuid REFERENCES public.profiles(id),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ CONSTRAINT center_plan_valid_period CHECK (
+   (period_kind='month' AND period BETWEEN 1 AND 12)
+   OR (period_kind='quarter' AND period BETWEEN 1 AND 4)
+   OR (period_kind='year' AND period=1)
+ ),
+ CONSTRAINT center_plan_unique_period UNIQUE(center,user_id,period_kind,year,period)
+);
+CREATE INDEX IF NOT EXISTS center_plan_period_idx
+ ON public.center_plan_documents(center,period_kind,year,period);
+ALTER TABLE public.center_plan_documents ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.center_plan_documents FROM PUBLIC,anon,authenticated;
+
+-- Exact Role V2 allowlist, not display-name matching or possession of generic 3K rights.
+CREATE OR REPLACE FUNCTION private.center_plan_role_ok(_center text,_role text)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=public AS $$
+ SELECT CASE _center
+ WHEN 'distribution' THEN _role IN (
+  'role-v2-distribution-director','role-v2-distribution-head',
+  'role-v2-distribution-team','role-v2-distribution-staff')
+ WHEN 'showroom' THEN _role IN (
+  'role-v2-btc-director','role-v2-showroom-manager','role-v2-showroom-staff')
+ ELSE false END
+$$;
+CREATE OR REPLACE FUNCTION private.center_plan_root(_center text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path=public AS $$
+ SELECT CASE _center WHEN 'distribution' THEN '3df93c75-8a46-4c2f-bc09-7583aa672b52'
+ WHEN 'showroom' THEN 'showroom-block' ELSE NULL END
+$$;
+
+CREATE OR REPLACE FUNCTION private.center_plan_actor_unit(_actor uuid,_center text)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+ SELECT a.unit_id FROM public.org_assignments a
+ JOIN public.org_units u ON u.id=a.unit_id AND u.active
+ JOIN public.org_position_roles pr ON pr.unit_id=a.unit_id AND pr.title_id=a.title_id
+ JOIN public.app_roles r ON r.id=pr.role_id AND r.catalog_generation>=2 AND r.catalog_state='standard'
+ JOIN public.profiles p ON p.id=a.user_id AND p.status='Đang hoạt động'
+ WHERE a.user_id=_actor AND a.source='canonical' AND a.status='active'
+ AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+ AND private.org_contains(private.center_plan_root(_center),a.unit_id)
+ AND private.center_plan_role_ok(_center,pr.role_id)
+ ORDER BY CASE u.kind WHEN 'team' THEN 0 WHEN 'department' THEN 1 WHEN 'system' THEN 2 ELSE 3 END,a.starts_at DESC,a.id
+ LIMIT 1
+$$;
+
+CREATE OR REPLACE FUNCTION private.center_plan_can_review(_actor uuid,_center text,_unit text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+ SELECT coalesce(public.is_super_admin(_actor),false) OR EXISTS(
+ SELECT 1 FROM public.org_assignments a
+ JOIN public.org_units u ON u.id=a.unit_id AND u.active
+ JOIN public.org_position_roles pr ON pr.unit_id=a.unit_id AND pr.title_id=a.title_id
+ JOIN public.app_roles r ON r.id=pr.role_id AND r.catalog_generation>=2 AND r.catalog_state='standard'
+ JOIN public.profiles p ON p.id=a.user_id AND p.status='Đang hoạt động'
+ WHERE a.user_id=_actor AND a.source='canonical' AND a.status='active'
+ AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+ AND private.org_contains(private.center_plan_root(_center),a.unit_id)
+ AND private.org_contains(a.unit_id,_unit)
+ AND ( (_center='distribution' AND pr.role_id IN (
+   'role-v2-distribution-director','role-v2-distribution-head','role-v2-distribution-team'))
+ OR (_center='showroom' AND pr.role_id IN (
+   'role-v2-btc-director','role-v2-showroom-manager')))
+ )
+$$;
+
+CREATE OR REPLACE FUNCTION public.center_plan_access()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
+DECLARE u uuid:=auth.uid();
+BEGIN
+ IF u IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động')
+ THEN RETURN jsonb_build_object('distribution',false,'showroom',false); END IF;
+ RETURN jsonb_build_object(
+  'distribution',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'distribution') IS NOT NULL,
+  'showroom',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'showroom') IS NOT NULL);
+END $$;
+
+-- Read own and in-scope staff; include missing submissions in the roster.
+CREATE OR REPLACE FUNCTION public.center_plan_read(_center text,_period_kind text,_year integer,_period integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
+DECLARE u uuid:=auth.uid();
+BEGIN
+ IF _center NOT IN ('distribution','showroom') OR
+ _period_kind NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200 OR
+ _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
+ IF u IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động') OR
+ (NOT public.is_super_admin(u) AND private.center_plan_actor_unit(u,_center) IS NULL)
+ THEN RAISE EXCEPTION 'Không có quyền xem kế hoạch.' USING ERRCODE='42501'; END IF;
+ RETURN coalesce((
+ SELECT jsonb_agg(jsonb_build_object(
+   'user_id',staff.user_id,'employee_name',staff.employee_name,
+   'unit_name',staff.unit_name,'can_review',
+     (staff.user_id<>u AND private.center_plan_can_review(u,_center,staff.unit_id)),
+   'id',d.id,'unit_id',staff.unit_id,'status',coalesce(d.status,'missing'),
+   'url',d.url,'notes',d.notes,'revision',coalesce(d.revision,0),
+   'first_submitted_at',d.first_submitted_at,'last_submitted_at',d.last_submitted_at,
+   'review_comment',d.review_comment,'updated_at',d.updated_at
+ ) ORDER BY staff.employee_name,staff.user_id)
+ FROM (
+   SELECT DISTINCT ON (a.user_id)
+     a.user_id,a.unit_id,
+     coalesce(nullif(p.full_name,''),p.username,a.user_id::text) employee_name,
+     unit.name unit_name
+   FROM public.org_assignments a
+   JOIN public.org_units unit ON unit.id=a.unit_id AND unit.active
+   JOIN public.org_position_roles pr ON pr.unit_id=a.unit_id AND pr.title_id=a.title_id
+   JOIN public.app_roles role ON role.id=pr.role_id AND role.catalog_generation>=2 AND role.catalog_state='standard'
+   JOIN public.profiles p ON p.id=a.user_id AND p.status='Đang hoạt động'
+   WHERE a.source='canonical' AND a.status='active'
+   AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+   AND private.org_contains(private.center_plan_root(_center),a.unit_id)
+   AND private.center_plan_role_ok(_center,pr.role_id)
+   AND (a.user_id=u OR private.center_plan_can_review(u,_center,a.unit_id))
+   ORDER BY a.user_id,
+      CASE unit.kind WHEN 'team' THEN 0 WHEN 'department' THEN 1 WHEN 'system' THEN 2 ELSE 3 END,
+      a.starts_at DESC,a.id
+ ) staff
+ LEFT JOIN public.center_plan_documents d
+   ON d.center=_center AND d.user_id=staff.user_id AND d.period_kind=_period_kind
+   AND d.year=_year AND d.period=_period
+ ),'[]'::jsonb);
+END $$;
+
+CREATE OR REPLACE FUNCTION public.center_plan_save(
+ _center text,_period_kind text,_year integer,_period integer,
+ _url text,_notes text,_submit boolean,_expected_revision integer)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE u uuid:=auth.uid(); unit_ text; d public.center_plan_documents; link_ text:=btrim(coalesce(_url,''));
+BEGIN
+ IF _center NOT IN ('distribution','showroom') OR _period_kind NOT IN ('month','quarter','year')
+ OR _year NOT BETWEEN 2000 AND 2200 OR
+ _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
+ unit_:=private.center_plan_actor_unit(u,_center);
+ IF unit_ IS NULL THEN RAISE EXCEPTION 'Chưa được phân công vị trí hợp lệ tại hệ này.' USING ERRCODE='42501'; END IF;
+ IF _expected_revision IS NULL OR _expected_revision<0 THEN RAISE EXCEPTION 'Phiên bản không hợp lệ.'; END IF;
+ IF length(link_)>2000 OR (link_<>'' AND NOT public.biz_docs_url_ok(link_))
+ OR (_submit AND NOT public.biz_docs_url_ok(link_))
+ THEN RAISE EXCEPTION 'Cần link Google Docs kế hoạch chính thức hợp lệ.'; END IF;
+ IF length(coalesce(_notes,''))>5000 THEN RAISE EXCEPTION 'Ghi chú tối đa 5000 ký tự.'; END IF;
+ -- Unique constraint plus row lock prevent concurrent edits/duplicate plans per period.
+ INSERT INTO public.center_plan_documents(center,user_id,unit_id,period_kind,year,period)
+ VALUES (_center,u,unit_,_period_kind,_year,_period) ON CONFLICT DO NOTHING;
+ SELECT * INTO STRICT d FROM public.center_plan_documents
+ WHERE center=_center AND user_id=u AND period_kind=_period_kind
+ AND year=_year AND period=_period FOR UPDATE;
+ IF d.revision<>_expected_revision THEN RAISE EXCEPTION 'Hồ sơ đã thay đổi. Hãy tải lại.'; END IF;
+ IF d.status NOT IN ('draft','changes') THEN
+  RAISE EXCEPTION 'Kế hoạch đã nộp; chỉ chỉnh sửa khi quản lý yêu cầu.'; END IF;
+ UPDATE public.center_plan_documents SET url=nullif(link_,''),notes=nullif(btrim(coalesce(_notes,'')),''),
+ status=CASE WHEN _submit AND d.status='changes' THEN 'resubmitted'
+  WHEN _submit THEN 'submitted' ELSE d.status END,
+ first_submitted_at=CASE WHEN _submit THEN coalesce(d.first_submitted_at,now()) ELSE d.first_submitted_at END,
+ last_submitted_at=CASE WHEN _submit THEN now() ELSE d.last_submitted_at END,
+ revision=d.revision+1,updated_at=now()
+ WHERE id=d.id RETURNING * INTO d;
+ RETURN to_jsonb(d);
+END $$;
+
+CREATE OR REPLACE FUNCTION public.center_plan_request_revision(_id uuid,_comment text,_expected_revision integer)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE u uuid:=auth.uid(); d public.center_plan_documents;
+BEGIN
+ SELECT * INTO STRICT d FROM public.center_plan_documents WHERE id=_id FOR UPDATE;
+ IF NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động')
+ OR d.user_id=u OR NOT private.center_plan_can_review(u,d.center,d.unit_id)
+ THEN RAISE EXCEPTION 'Không có quyền yêu cầu chỉnh sửa.' USING ERRCODE='42501'; END IF;
+ IF d.status NOT IN ('submitted','resubmitted') OR d.revision<>_expected_revision
+ THEN RAISE EXCEPTION 'Phiên bản không còn hợp lệ; hãy tải lại.'; END IF;
+ IF length(btrim(coalesce(_comment,'')))<3 OR length(_comment)>2000
+ THEN RAISE EXCEPTION 'Nêu lý do chỉnh sửa từ 3 đến 2000 ký tự.'; END IF;
+ UPDATE public.center_plan_documents SET status='changes',review_comment=btrim(_comment),
+ requested_by=u,revision=revision+1,updated_at=now() WHERE id=_id;
+END $$;
+
+REVOKE ALL ON FUNCTION private.center_plan_role_ok(text,text),private.center_plan_root(text),
+ private.center_plan_actor_unit(uuid,text),private.center_plan_can_review(uuid,text,text)
+ FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.center_plan_access(),
+ public.center_plan_read(text,text,integer,integer),
+ public.center_plan_save(text,text,integer,integer,text,text,boolean,integer),
+ public.center_plan_request_revision(uuid,text,integer)
+ FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.center_plan_access(),
+ public.center_plan_read(text,text,integer,integer),
+ public.center_plan_save(text,text,integer,integer,text,text,boolean,integer),
+ public.center_plan_request_revision(uuid,text,integer) TO authenticated;
+COMMIT;
