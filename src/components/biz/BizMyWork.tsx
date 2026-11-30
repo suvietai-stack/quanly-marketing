@@ -7,7 +7,7 @@ import { myWorkQuery, useDocumentOpen } from '@/lib/biz/documentQueries';
 import { bizLateRequestsQuery, bizMilestonesQuery } from '@/lib/biz/queries';
 import { phaseFromIso, type DeadlinePhase } from '@/lib/biz/deadline';
 import { deadlineStatus, docStatusLabel, myWorkRank, periodLabel, TIME_STATUS, VIEW_STATUS, viewTone, type DocKind, type DocRow, type MyWorkRow, type PeriodKind, type ViewStatus } from '@/lib/biz/documents';
-import {documentError,hasSubmittedDocument} from '@/lib/biz/planSubmission';
+import {canSubmitInPhase,documentError,hasSubmittedDocument} from '@/lib/biz/planSubmission';
 import { LateRequestDialog, LateRequestPanel } from './BizLateRequest';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -43,7 +43,7 @@ export function MyWorkSection({ kind, onOpen }: { kind: DocKind; onOpen: (period
         const submitted = !!r.first_submitted_at;
         let action: React.ReactNode = null;
         if (r.version_status === 'changes') action = <Button size="sm" onClick={() => onOpen(r.period_kind, r.year, r.period, true)}>Nộp lại bản chỉnh sửa</Button>;
-        else if (r.phase === 'open' && !submitted) action = <Button size="sm" onClick={() => onOpen(r.period_kind, r.year, r.period, true)}>Nộp {label.toLowerCase()}</Button>;
+        else if ((r.phase === 'open' || (kind === 'plan' && r.phase === 'none')) && !submitted) action = <Button size="sm" onClick={() => onOpen(r.period_kind, r.year, r.period, true)}>Nộp {label.toLowerCase()}</Button>;
         else if (r.phase === 'overdue' && !submitted) {
           if (r.late_status === 'approved') action = <Button size="sm" onClick={() => onOpen(r.period_kind, r.year, r.period, true)}>Nộp bù</Button>;
           else if (r.late_status === 'pending') action = <Button size="sm" disabled>Đang chờ duyệt nộp bù</Button>;
@@ -88,7 +88,8 @@ export function MyDocCard({ row, kind, periodKind, year, period, onOpen }: { row
   else if (!submitted) {
     if (phase === 'not_open') primary = <Button size="sm" disabled>Chưa mở nộp</Button>;
     else if(kind==='report'&&(phase==='none'||phase===null)) primary=<Button size="sm" disabled>Chờ hoàn tất lịch nộp</Button>;
-    else if (phase === 'open' || phase === 'none' || phase === null) primary = <Button size="sm" onClick={onOpen}>Nộp {label.toLowerCase()}</Button>;
+    else if (canSubmitInPhase(phase, null)) primary = <Button size="sm" onClick={onOpen}>Nộp {label.toLowerCase()}</Button>;
+    else if (phase === null) primary = <Button size="sm" disabled>Đang kiểm tra lịch nộp…</Button>;
     else if (phase === 'overdue') {
       if (mine?.status === 'approved') primary = <Button size="sm" onClick={onOpen}>Nộp bù</Button>;
       else if (mine?.status === 'pending') primary = <Button size="sm" disabled>Đang chờ duyệt nộp bù</Button>;
@@ -100,6 +101,7 @@ export function MyDocCard({ row, kind, periodKind, year, period, onOpen }: { row
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{label} {periodLabel(periodKind, year, period)}</h3><StatusBadges row={row} kind={kind} phase={phase} /></div>
       <p className="text-sm text-muted-foreground">Hạn nộp: {dateText(row.deadline)} (giờ Việt Nam)</p>
       {milestones.data && <p className="text-xs text-muted-foreground">Mở nộp: {dateText(milestones.data.open)} · Đóng nộp bù: {dateText(milestones.data.late_close)}</p>}
+      {milestones.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">Chưa tải được lịch nộp. <Button type="button" size="sm" variant="outline" onClick={() => void milestones.refetch()}>Thử lại</Button></div>}
       {row.document?.last_submitted_at && <p className="text-xs text-muted-foreground">Nộp gần nhất: {dateText(row.document.last_submitted_at)}</p>}
       <LateRequestPanel kind={kind} periodKind={periodKind} year={year} period={period} submitted={submitted} />
       <div className="flex flex-wrap gap-2">{primary}{version?.submitted_at && version.url && <Button size="sm" variant="outline" onClick={() => openDoc(version.id)}><ExternalLink className="h-4 w-4 mr-2" />Mở tài liệu</Button>}</div>
