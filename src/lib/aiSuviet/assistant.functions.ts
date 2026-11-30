@@ -92,7 +92,7 @@ export const getAiSuvietConfiguration=createServerFn({method:'GET'})
    if(error||!admin)throw new Error('Chỉ quản trị viên được xem cấu hình AI.');
    return {
      configured:Boolean(await (await import('./providerKey.server')).providerKey()),
-     model:process.env.SUVIET_AI_MODEL?.trim()||'gpt-6-luna',
+     model:process.env.SUVIET_AI_MODEL?.trim()||'gpt-4.1-mini',
      dataMode:'read-only' as const,
      sourceMode:'base-and-approved-documents' as const,
    };
@@ -107,7 +107,7 @@ export const testAiSuvietConnection=createServerFn({method:'POST'})
    if(error||!admin)throw new Error('Chỉ quản trị viên được kiểm tra kết nối AI.');
    const key=await (await import('./providerKey.server')).providerKey();
    if(!key)return {connected:false,message:'Chưa có OPENAI_API_KEY trên máy chủ.'};
-   const model=process.env.SUVIET_AI_MODEL?.trim()||'gpt-6-luna';
+   const model=process.env.SUVIET_AI_MODEL?.trim()||'gpt-4.1-mini';
    const controller=new AbortController();
    const timeout=setTimeout(()=>controller.abort(),10000);
    try {
