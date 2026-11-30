@@ -8,6 +8,11 @@ it('official Google Docs link is accepted',()=>expect(officialLinkValid('plan','
 it('KR report does not require a Google Docs URL',()=>expect(officialLinkValid('report','',true)).toBe(true));
 it('October 31 November plan is open, not not_open',()=>{const phase=phaseFromIso({open:'2026-10-25T00:00:00+07:00',due:'2026-11-03T23:59:00+07:00',late_close:'2026-11-15T23:59:00+07:00'},'2026-10-31T16:13:00+07:00');expect(phase).toBe('open');expect(canSubmitInPhase(phase,null)).toBe(true);});
 it('first submission before opening blocked',()=>expect(canSubmitInPhase('not_open',null)).toBe(false));
+it('plan submission waits for a loaded deadline; unconfigured deadline permits plan submission',()=>{
+ expect(canSubmitInPhase(null,null)).toBe(false);
+ expect(canSubmitInPhase('none',null)).toBe(true);
+ expect(canSubmitInPhase('open',null)).toBe(true);
+});
 it('overdue first submission requires approved late permission',()=>{expect(canSubmitInPhase('overdue',null,'pending')).toBe(false);expect(canSubmitInPhase('overdue',null,'approved')).toBe(true);});
 it('closed period blocks new submission even with late approval',()=>expect(canSubmitInPhase('closed',null,'approved')).toBe(false));
 it('requested revision can be resubmitted after closure',()=>expect(canSubmitInPhase('closed','2026-11-01T00:00:00Z')).toBe(true));
