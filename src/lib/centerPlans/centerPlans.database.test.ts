@@ -30,6 +30,7 @@ const canonical: Array<[string,string,string,string]> = [
 ];
 
 beforeAll(async()=>{
+  console.log('CENTER_PLAN_STAGE: fixture DDL');
   await db.exec(`
     CREATE SCHEMA auth; CREATE SCHEMA private;
     CREATE ROLE anon; CREATE ROLE authenticated;
@@ -72,6 +73,7 @@ beforeAll(async()=>{
   const terminator = 'END ' + String.fromCharCode(36,36) + ';';
   const until = milestones.indexOf(terminator,at);
   if (until < 0) throw new Error('Incomplete milestone calculator');
+  console.log('CENTER_PLAN_STAGE: milestone');
   await db.exec(milestones.slice(at,until+terminator.length));
   for (const [id,parent,name,kind] of [
     [b2bRoot,null,'B2B','system'],
@@ -85,6 +87,7 @@ beforeAll(async()=>{
     ['store-dept','retail-system','Showroom Hà Nội','department'],
   ] as Array<[string,string|null,string,string]>)
     await db.query('INSERT INTO org_units(id,parent_id,name,kind) VALUES($1,$2,$3,$4)',[id,parent,name,kind]);
+  console.log('CENTER_PLAN_STAGE: staff');
   for(const [user,unit,title,role] of canonical){
     await db.query('INSERT INTO profiles(id,full_name,username,status) VALUES($1,$2,$3,$4)',
       [user,`Người ${user.slice(-2)}`,user,'Đang hoạt động']);
@@ -96,7 +99,9 @@ beforeAll(async()=>{
   }
   await db.query('INSERT INTO profiles(id,full_name,username,status,is_super) VALUES($1,$2,$3,$4,true)',
     [admin,'Admin','Admin','Đang hoạt động']);
+  console.log('CENTER_PLAN_STAGE: migration');
   await db.exec(migration);
+  console.log('CENTER_PLAN_STAGE: migration passed');
 },60000);
 afterAll(()=>db.close());
 
