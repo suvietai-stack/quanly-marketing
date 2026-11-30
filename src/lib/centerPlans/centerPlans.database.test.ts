@@ -63,9 +63,15 @@ beforeAll(async()=>{
       LANGUAGE sql IMMUTABLE AS $$
       SELECT coalesce(_url ~ '^https://docs[.]google[.]com/document/d/[A-Za-z0-9_-]+(/edit)?$',false)
       $$;
-    CREATE FUNCTION public.biz_milestone_at(jsonb,text,int,int) RETURNS timestamptz
-      LANGUAGE sql STABLE AS $$ SELECT NULL::timestamptz $$;
+
   `);
+  // Exercise the exact deployed milestone calculator, not a permissive stub.
+  const milestones = readFileSync('drizzle/migrations/0127_biz_deadline_milestones.sql','utf8');
+  const at = milestones.indexOf('CREATE OR REPLACE FUNCTION public.biz_milestone_at(');
+  if (at < 0) throw new Error('Missing milestone calculator in the migration');
+  const until = milestones.indexOf('END $;',at);
+  if (until < 0) throw new Error('Incomplete milestone calculator');
+  await db.exec(milestones.slice(at,until+'END $;'.length));
   for (const [id,parent,name,kind] of [
     [b2bRoot,null,'B2B','system'],
     ['b2b-dept',b2bRoot,'Phòng B2B 1','department'],
@@ -165,9 +171,10 @@ describe('One organization tree: B2B / Distribution / Showroom plans',()=>{
       'due',jsonb_build_object('phase','during','day',20,'hour',17),
       'late_close',jsonb_build_object('phase','during','day',28,'hour',17)))`);
     await actor(otherB2bStaff);
-    // December 2026 is not yet open on November 30 with this configured rule.
+    // A January period in next year is always before the configured opening.
+    const nextYear = new Date().getUTCFullYear()+1;
     await expect(db.query('SELECT center_plan_save($1,$2,$3,$4,$5,$6,$7,$8)',
-      ['b2b','month',2026,12,'https://docs.google.com/document/d/test789/edit','',true,0]))
+      ['b2b','month',nextYear,1,'https://docs.google.com/document/d/test789/edit','',true,0]))
       .rejects.toThrow('chưa mở');
   });
 });
