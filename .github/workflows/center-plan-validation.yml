@@ -1,0 +1,47 @@
+name: Unified center plans validation
+on:
+  pull_request:
+    paths:
+      - 'src/components/centerPlans/**'
+      - 'src/lib/centerPlans/**'
+      - 'src/components/AppShell.tsx'
+      - 'src/lib/auth.ts'
+      - 'src/lib/biz/access.ts'
+      - 'src/lib/navigation*'
+      - 'src/routes/biz.plans.tsx'
+      - 'src/routes/distribution.plans.tsx'
+      - 'src/routes/showroom_.plans.tsx'
+      - 'drizzle/migrations/0482_center_plan_distribution_showroom.sql'
+      - '.github/workflows/center-plan-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/centerPlans/**'
+      - 'src/lib/centerPlans/**'
+      - 'src/components/AppShell.tsx'
+      - 'src/lib/auth.ts'
+      - 'src/lib/biz/access.ts'
+      - 'src/lib/navigation*'
+      - 'src/routes/biz.plans.tsx'
+      - 'src/routes/distribution.plans.tsx'
+      - 'src/routes/showroom_.plans.tsx'
+      - 'drizzle/migrations/0482_center_plan_distribution_showroom.sql'
+      - '.github/workflows/center-plan-validation.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.19'
+      - run: bun install --frozen-lockfile
+      - name: Verify scoped role workflows, SQL migration and menu permissions
+        run: bunx vitest run src/lib/centerPlans/centerPlans.database.test.ts src/lib/navigation.test.ts src/lib/biz/planSubmission.test.ts
+      - name: TypeScript
+        run: bunx tsc --noEmit
+      - name: Production build
+        run: bun run build
