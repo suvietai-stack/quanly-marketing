@@ -1,5 +1,5 @@
--- Independent plan submissions for Distribution and Showroom (BTC).
--- B2B keeps its established biz_documents workflow. No existing plan row is changed.
+-- ONE canonical plan workspace, ONE canonical org tree for B2B, Distribution and Showroom.
+-- Old B2B documents stay intact for audit; current latest version is safely copied when a canonical role exists.
 -- Only current canonical position-role assignments may submit/review.
 BEGIN;
 SET LOCAL lock_timeout='5s';
@@ -7,7 +7,7 @@ SET LOCAL statement_timeout='60s';
 
 CREATE TABLE IF NOT EXISTS public.center_plan_documents (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
- center text NOT NULL CHECK (center IN ('distribution','showroom')),
+ center text NOT NULL CHECK (center IN ('b2b','distribution','showroom')),
  user_id uuid NOT NULL REFERENCES public.profiles(id),
  unit_id text NOT NULL REFERENCES public.org_units(id),
  period_kind text NOT NULL CHECK (period_kind IN ('month','quarter','year')),
@@ -39,6 +39,9 @@ REVOKE ALL ON public.center_plan_documents FROM PUBLIC,anon,authenticated;
 CREATE OR REPLACE FUNCTION private.center_plan_role_ok(_center text,_role text)
 RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=public AS $$
  SELECT CASE _center
+ WHEN 'b2b' THEN _role IN (
+  'role-v2-b2b-director','role-v2-b2b-head',
+  'role-v2-b2b-team','role-v2-b2b-staff')
  WHEN 'distribution' THEN _role IN (
   'role-v2-distribution-director','role-v2-distribution-head',
   'role-v2-distribution-team','role-v2-distribution-staff')
@@ -48,7 +51,8 @@ RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=public AS $$
 $$;
 CREATE OR REPLACE FUNCTION private.center_plan_root(_center text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path=public AS $$
- SELECT CASE _center WHEN 'distribution' THEN '3df93c75-8a46-4c2f-bc09-7583aa672b52'
+ SELECT CASE _center WHEN 'b2b' THEN '624e6e56-eeab-42d5-85af-6af284e72f34'
+ WHEN 'distribution' THEN '3df93c75-8a46-4c2f-bc09-7583aa672b52'
  WHEN 'showroom' THEN 'showroom-block' ELSE NULL END
 $$;
 
@@ -79,7 +83,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $
  AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
  AND private.org_contains(private.center_plan_root(_center),a.unit_id)
  AND private.org_contains(a.unit_id,_unit)
- AND ( (_center='distribution' AND pr.role_id IN (
+ AND ( (_center='b2b' AND pr.role_id IN (
+   'role-v2-b2b-director','role-v2-b2b-head','role-v2-b2b-team'))
+ OR (_center='distribution' AND pr.role_id IN (
    'role-v2-distribution-director','role-v2-distribution-head','role-v2-distribution-team'))
  OR (_center='showroom' AND pr.role_id IN (
    'role-v2-btc-director','role-v2-showroom-manager')))
@@ -91,18 +97,52 @@ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS
 DECLARE u uuid:=auth.uid();
 BEGIN
  IF u IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động')
- THEN RETURN jsonb_build_object('distribution',false,'showroom',false); END IF;
+ THEN RETURN jsonb_build_object('b2b',false,'distribution',false,'showroom',false); END IF;
  RETURN jsonb_build_object(
+  'b2b',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'b2b') IS NOT NULL,
   'distribution',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'distribution') IS NOT NULL,
   'showroom',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'showroom') IS NOT NULL);
 END $$;
+
+-- Preserve old B2B submissions, existing revision workflow and links.
+-- Only import plan rows whose owners have a current canonical B2B appointment;
+-- no old document, event, version or approval is removed or rewritten.
+INSERT INTO public.center_plan_documents
+  (center,user_id,unit_id,period_kind,year,period,url,notes,status,revision,
+   first_submitted_at,last_submitted_at,review_comment,created_at,updated_at)
+SELECT 'b2b', d.user_id, own.unit_id, d.period_kind, d.year, d.period,
+  v.url, v.notes,
+  CASE WHEN v.status='changes' THEN 'changes'
+       WHEN v.submitted_at IS NOT NULL THEN 'submitted' ELSE 'draft' END,
+  0,d.first_submitted_at,d.last_submitted_at,v.review_comment,d.created_at,
+  greatest(coalesce(v.submitted_at,d.created_at),d.created_at)
+FROM public.biz_documents d
+JOIN LATERAL (
+ SELECT a.unit_id FROM public.org_assignments a
+ JOIN public.org_position_roles pr ON pr.unit_id=a.unit_id AND pr.title_id=a.title_id
+ WHERE a.user_id=d.user_id AND a.source='canonical' AND a.status='active'
+   AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+   AND private.org_contains('624e6e56-eeab-42d5-85af-6af284e72f34',a.unit_id)
+   AND private.center_plan_role_ok('b2b',pr.role_id)
+ ORDER BY a.starts_at DESC,a.id LIMIT 1
+) own ON true
+LEFT JOIN LATERAL (
+ SELECT v.url,v.notes,v.status,v.submitted_at,v.review_comment
+ FROM public.biz_document_versions v WHERE v.document_id=d.id
+ ORDER BY v.version DESC LIMIT 1
+) v ON true
+WHERE d.kind='plan' AND d.period_kind IN ('month','quarter','year')
+  AND d.year BETWEEN 2000 AND 2200
+  AND d.period BETWEEN 1 AND CASE d.period_kind
+      WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ON CONFLICT (center,user_id,period_kind,year,period) DO NOTHING;
 
 -- Read own and in-scope staff; include missing submissions in the roster.
 CREATE OR REPLACE FUNCTION public.center_plan_read(_center text,_period_kind text,_year integer,_period integer)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
 DECLARE u uuid:=auth.uid();
 BEGIN
- IF _center NOT IN ('distribution','showroom') OR
+ IF _center NOT IN ('b2b','distribution','showroom') OR
  _period_kind NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200 OR
  _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
  THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
@@ -150,7 +190,7 @@ CREATE OR REPLACE FUNCTION public.center_plan_save(
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE u uuid:=auth.uid(); unit_ text; d public.center_plan_documents; link_ text:=btrim(coalesce(_url,''));
 BEGIN
- IF _center NOT IN ('distribution','showroom') OR _period_kind NOT IN ('month','quarter','year')
+ IF _center NOT IN ('b2b','distribution','showroom') OR _period_kind NOT IN ('month','quarter','year')
  OR _year NOT BETWEEN 2000 AND 2200 OR
  _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
  THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
