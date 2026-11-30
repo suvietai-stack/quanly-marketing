@@ -104,6 +104,25 @@ BEGIN
   'showroom',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'showroom') IS NOT NULL);
 END $$;
 
+-- One late-submission request ledger across the three areas.
+CREATE TABLE IF NOT EXISTS public.center_plan_late_requests (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ center text NOT NULL CHECK(center IN ('b2b','distribution','showroom')),
+ user_id uuid NOT NULL REFERENCES public.profiles(id),
+ period_kind text NOT NULL CHECK(period_kind IN ('month','quarter','year')),
+ year integer NOT NULL CHECK(year BETWEEN 2000 AND 2200),
+ period integer NOT NULL,
+ reason text NOT NULL,
+ status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','used')),
+ reviewer_id uuid REFERENCES public.profiles(id),
+ review_comment text,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(center,user_id,period_kind,year,period)
+);
+ALTER TABLE public.center_plan_late_requests ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.center_plan_late_requests FROM PUBLIC,anon,authenticated;
+
 -- Preserve old B2B submissions, existing revision workflow and links.
 -- Only import plan rows whose owners have a current canonical B2B appointment;
 -- no old document, event, version or approval is removed or rewritten.
@@ -157,7 +176,16 @@ BEGIN
    'id',d.id,'unit_id',staff.unit_id,'status',coalesce(d.status,'missing'),
    'url',d.url,'notes',d.notes,'revision',coalesce(d.revision,0),
    'first_submitted_at',d.first_submitted_at,'last_submitted_at',d.last_submitted_at,
-   'review_comment',d.review_comment,'updated_at',d.updated_at
+   'review_comment',d.review_comment,'updated_at',d.updated_at,
+   'late_status',(SELECT l.status FROM public.center_plan_late_requests l
+       WHERE l.center=_center AND l.user_id=staff.user_id AND l.period_kind=_period_kind
+         AND l.year=_year AND l.period=_period),
+   'late_request_id',(SELECT l.id FROM public.center_plan_late_requests l
+       WHERE l.center=_center AND l.user_id=staff.user_id AND l.period_kind=_period_kind
+         AND l.year=_year AND l.period=_period),
+   'late_reason',(SELECT l.reason FROM public.center_plan_late_requests l
+       WHERE l.center=_center AND l.user_id=staff.user_id AND l.period_kind=_period_kind
+         AND l.year=_year AND l.period=_period)
  ) ORDER BY staff.employee_name,staff.user_id)
  FROM (
    SELECT DISTINCT ON (a.user_id)
@@ -219,15 +247,27 @@ BEGIN
      IF phase_='not_open' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch chưa mở.'; END IF;
      IF phase_='closed' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch đã đóng.'; END IF;
      IF phase_='overdue' THEN
-       SELECT id INTO approval_id FROM public.biz_late_requests
-       WHERE user_id=u AND kind='plan' AND period_kind=_period_kind
+       SELECT id INTO approval_id FROM public.center_plan_late_requests
+       WHERE center=_center AND user_id=u AND period_kind=_period_kind
          AND year=_year AND period=_period AND status='approved'
-       ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+       FOR UPDATE;
+       IF approval_id IS NOT NULL THEN
+         UPDATE public.center_plan_late_requests SET status='used',updated_at=now()
+         WHERE id=approval_id;
+       ELSIF _center='b2b' THEN
+         -- Preserve B2B late approvals already granted in the legacy system.
+         SELECT id INTO approval_id FROM public.biz_late_requests
+         WHERE user_id=u AND kind='plan' AND period_kind=_period_kind
+           AND year=_year AND period=_period AND status='approved'
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE;
+         IF approval_id IS NOT NULL THEN
+           UPDATE public.biz_late_requests SET status='used',used_at=now()
+           WHERE id=approval_id;
+         END IF;
+       END IF;
        IF approval_id IS NULL THEN
          RAISE EXCEPTION 'Đã quá hạn. Cần được duyệt nộp bù trước khi nộp kế hoạch.';
        END IF;
-       UPDATE public.biz_late_requests SET status='used',used_at=now()
-       WHERE id=approval_id;
      END IF;
    END;
  END IF;
@@ -257,16 +297,68 @@ BEGIN
  requested_by=u,revision=revision+1,updated_at=now() WHERE id=_id;
 END $$;
 
+CREATE OR REPLACE FUNCTION public.center_plan_late_request(
+ _center text,_period_kind text,_year integer,_period integer,_reason text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+DECLARE u uuid:=auth.uid(); prev text;
+BEGIN
+ IF _center NOT IN ('b2b','distribution','showroom') OR
+ _period_kind NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200 OR
+ _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ THEN RAISE EXCEPTION 'Kỳ không hợp lệ.'; END IF;
+ IF private.center_plan_actor_unit(u,_center) IS NULL
+ THEN RAISE EXCEPTION 'Không có quyền nộp kế hoạch.' USING ERRCODE='42501'; END IF;
+ IF length(btrim(coalesce(_reason,'')))<5 OR length(_reason)>2000
+ THEN RAISE EXCEPTION 'Cần nêu lý do nộp bù từ 5 đến 2000 ký tự.'; END IF;
+ IF public.biz_any_phase('plan',_period_kind,_year,_period,now())<>'overdue'
+ THEN RAISE EXCEPTION 'Chỉ xin nộp bù trong giai đoạn quá hạn chưa đóng.'; END IF;
+ IF EXISTS(SELECT 1 FROM public.center_plan_documents d
+   WHERE d.center=_center AND d.user_id=u AND d.period_kind=_period_kind
+     AND d.year=_year AND d.period=_period AND d.first_submitted_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Kế hoạch kỳ này đã nộp.'; END IF;
+ SELECT status INTO prev FROM public.center_plan_late_requests
+ WHERE center=_center AND user_id=u AND period_kind=_period_kind AND year=_year AND period=_period
+ FOR UPDATE;
+ IF prev IN ('pending','approved','used') THEN
+   RAISE EXCEPTION 'Yêu cầu nộp bù đã được gửi hoặc xử lý.'; END IF;
+ INSERT INTO public.center_plan_late_requests(center,user_id,period_kind,year,period,reason)
+ VALUES (_center,u,_period_kind,_year,_period,btrim(_reason))
+ ON CONFLICT(center,user_id,period_kind,year,period)
+ DO UPDATE SET reason=excluded.reason,status='pending',reviewer_id=NULL,
+   review_comment=NULL,updated_at=now();
+END $;
+
+CREATE OR REPLACE FUNCTION public.center_plan_late_review(
+ _id uuid,_approve boolean,_comment text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+DECLARE u uuid:=auth.uid(); lr public.center_plan_late_requests; own_unit text;
+BEGIN
+ SELECT * INTO STRICT lr FROM public.center_plan_late_requests WHERE id=_id FOR UPDATE;
+ own_unit:=private.center_plan_actor_unit(lr.user_id,lr.center);
+ IF own_unit IS NULL OR u=lr.user_id OR NOT private.center_plan_can_review(u,lr.center,own_unit)
+ THEN RAISE EXCEPTION 'Không có quyền duyệt nộp bù.' USING ERRCODE='42501'; END IF;
+ IF lr.status<>'pending' THEN RAISE EXCEPTION 'Yêu cầu nộp bù đã được xử lý.'; END IF;
+ IF length(coalesce(_comment,''))>2000 THEN RAISE EXCEPTION 'Ghi chú duyệt tối đa 2000 ký tự.'; END IF;
+ UPDATE public.center_plan_late_requests
+ SET status=CASE WHEN _approve THEN 'approved' ELSE 'rejected' END,
+ reviewer_id=u,review_comment=nullif(btrim(_comment),''),
+ updated_at=now() WHERE id=_id;
+END $;
+
 REVOKE ALL ON FUNCTION private.center_plan_role_ok(text,text),private.center_plan_root(text),
  private.center_plan_actor_unit(uuid,text),private.center_plan_can_review(uuid,text,text)
  FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.center_plan_access(),
  public.center_plan_read(text,text,integer,integer),
  public.center_plan_save(text,text,integer,integer,text,text,boolean,integer),
- public.center_plan_request_revision(uuid,text,integer)
+ public.center_plan_request_revision(uuid,text,integer),
+ public.center_plan_late_request(text,text,integer,integer,text),
+ public.center_plan_late_review(uuid,boolean,text)
  FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.center_plan_access(),
  public.center_plan_read(text,text,integer,integer),
  public.center_plan_save(text,text,integer,integer,text,text,boolean,integer),
- public.center_plan_request_revision(uuid,text,integer) TO authenticated;
+ public.center_plan_request_revision(uuid,text,integer),
+ public.center_plan_late_request(text,text,integer,integer,text),
+ public.center_plan_late_review(uuid,boolean,text) TO authenticated;
 COMMIT;
