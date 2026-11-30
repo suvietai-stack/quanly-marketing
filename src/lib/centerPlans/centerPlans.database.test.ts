@@ -100,7 +100,14 @@ beforeAll(async()=>{
   await db.query('INSERT INTO profiles(id,full_name,username,status,is_super) VALUES($1,$2,$3,$4,true)',
     [admin,'Admin','Admin','Đang hoạt động']);
   console.log('CENTER_PLAN_STAGE: migration');
-  await db.exec(migration);
+  // Apply top-level SQL statements separately to identify any failing migration
+  // statement in CI; PL/pgSQL statements inside dollar quotes are indented.
+  const blocks = migration.split(/(?=^(?:BEGIN;|COMMIT;|SET LOCAL|CREATE TABLE|CREATE INDEX|CREATE OR REPLACE FUNCTION|ALTER TABLE|REVOKE ALL|GRANT EXECUTE|INSERT INTO public))/gm);
+  for (const block of blocks) {
+    if (!block.trim()) continue;
+    try { await db.exec(block); }
+    catch (e) { console.error('CENTER_PLAN_FAILED_SQL:', block.trim().slice(0, 140)); throw e; }
+  }
   console.log('CENTER_PLAN_STAGE: migration passed');
 },60000);
 afterAll(()=>db.close());
