@@ -24,6 +24,16 @@ jobs:
         with:
           bun-version: '1.2.19'
       - run: bun install --frozen-lockfile
+      - name: Verify TypeScript before publishing
+        run: bunx tsc --noEmit
+      - name: Test critical web chat and authorization logic
+        run: |
+          node --test tests/web-chat/*.test.mjs
+          bunx vitest run src/lib/showroom/shifts.test.ts src/lib/navigation.test.ts
+      - name: Validate WordPress chat plugin
+        run: |
+          node --check wordpress/suviet-base-chat/widget.js
+          php -l wordpress/suviet-base-chat/suviet-base-chat.php
       - name: Build Node server bundle
         env:
           NITRO_PRESET: node-server
