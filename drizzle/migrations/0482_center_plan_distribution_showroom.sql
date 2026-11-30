@@ -168,7 +168,7 @@ BEGIN
  IF u IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động') OR
  (NOT public.is_super_admin(u) AND private.center_plan_actor_unit(u,_center) IS NULL)
  THEN RAISE EXCEPTION 'Không có quyền xem kế hoạch.' USING ERRCODE='42501'; END IF;
- RETURN coalesce((
+ RETURN jsonb_build_object('rows',coalesce((
  SELECT jsonb_agg(jsonb_build_object(
    'user_id',staff.user_id,'employee_name',staff.employee_name,
    'unit_name',staff.unit_name,'can_review',
@@ -209,7 +209,9 @@ BEGIN
  LEFT JOIN public.center_plan_documents d
    ON d.center=_center AND d.user_id=staff.user_id AND d.period_kind=_period_kind
    AND d.year=_year AND d.period=_period
- ),'[]'::jsonb);
+ ),'[]'::jsonb),
+ 'phase',public.biz_any_phase('plan',_period_kind,_year,_period,now()),
+ 'server_now',now());
 END $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_save(
