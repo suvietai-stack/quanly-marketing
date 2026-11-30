@@ -102,7 +102,7 @@ BEGIN
   'b2b',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'b2b') IS NOT NULL,
   'distribution',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'distribution') IS NOT NULL,
   'showroom',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'showroom') IS NOT NULL);
-END $$;
+END; $$;
 
 -- Read the existing shared milestone config without the legacy biz.* gate:
 -- Showroom/Distribution are authorized through canonical org roles above.
@@ -137,7 +137,7 @@ BEGIN
  IF late_close IS NOT NULL AND _now > late_close THEN RETURN 'closed'; END IF;
  IF _now > due THEN RETURN 'overdue'; END IF;
  RETURN 'open';
-END $$;
+END; $$;
 
 -- One late-submission request ledger across the three areas.
 CREATE TABLE IF NOT EXISTS public.center_plan_late_requests (
@@ -247,7 +247,7 @@ BEGIN
  ),'[]'::jsonb),
  'phase',private.center_plan_phase(_period_kind,_year,_period,now()),
  'server_now',now());
-END $$;
+END; $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_save(
  _center text,_period_kind text,_year integer,_period integer,
@@ -316,7 +316,7 @@ BEGIN
  revision=d.revision+1,updated_at=now()
  WHERE id=d.id RETURNING * INTO d;
  RETURN to_jsonb(d);
-END $$;
+END; $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_request_revision(_id uuid,_comment text,_expected_revision integer)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
@@ -332,7 +332,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Nêu lý do chỉnh sửa từ 3 đến 2000 ký tự.'; END IF;
  UPDATE public.center_plan_documents SET status='changes',review_comment=btrim(_comment),
  requested_by=u,revision=revision+1,updated_at=now() WHERE id=_id;
-END $$;
+END; $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_late_request(
  _center text,_period_kind text,_year integer,_period integer,_reason text)
@@ -363,7 +363,7 @@ BEGIN
  ON CONFLICT(center,user_id,period_kind,year,period)
  DO UPDATE SET reason=excluded.reason,status='pending',reviewer_id=NULL,
    review_comment=NULL,updated_at=now();
-END $$;
+END; $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_late_review(
  _id uuid,_approve boolean,_comment text DEFAULT NULL)
@@ -380,7 +380,7 @@ BEGIN
  SET status=CASE WHEN _approve THEN 'approved' ELSE 'rejected' END,
  reviewer_id=u,review_comment=nullif(btrim(_comment),''),
  updated_at=now() WHERE id=_id;
-END $$;
+END; $$;
 
 REVOKE ALL ON FUNCTION private.center_plan_phase(text,integer,integer,timestamptz) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION private.center_plan_role_ok(text,text),private.center_plan_root(text),
