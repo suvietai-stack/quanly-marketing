@@ -114,7 +114,7 @@ DECLARE r jsonb; ex jsonb; ek text; m text;
         opened timestamptz; due timestamptz; late_close timestamptz;
 BEGIN
  IF _pk NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200
- OR _period NOT BETWEEN 1 AND CASE _pk WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ OR (_period<1 OR (_pk='month' AND _period>12) OR (_pk='quarter' AND _period>4) OR (_pk='year' AND _period<>1))
  THEN RAISE EXCEPTION 'Kỳ không hợp lệ.'; END IF;
  m:='plan_'||_pk;
  ek:=_year::text||'-'||lpad(_period::text,2,'0');
@@ -198,7 +198,7 @@ DECLARE u uuid:=auth.uid();
 BEGIN
  IF _center NOT IN ('b2b','distribution','showroom') OR
  _period_kind NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200 OR
- _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ (_period<1 OR (_period_kind='month' AND _period>12) OR (_period_kind='quarter' AND _period>4) OR (_period_kind='year' AND _period<>1))
  THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
  IF u IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=u AND status='Đang hoạt động') OR
  (NOT public.is_super_admin(u) AND private.center_plan_actor_unit(u,_center) IS NULL)
@@ -257,7 +257,7 @@ DECLARE u uuid:=auth.uid(); unit_ text; d public.center_plan_documents; link_ te
 BEGIN
  IF _center NOT IN ('b2b','distribution','showroom') OR _period_kind NOT IN ('month','quarter','year')
  OR _year NOT BETWEEN 2000 AND 2200 OR
- _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ (_period<1 OR (_period_kind='month' AND _period>12) OR (_period_kind='quarter' AND _period>4) OR (_period_kind='year' AND _period<>1))
  THEN RAISE EXCEPTION 'Kỳ kế hoạch không hợp lệ.'; END IF;
  unit_:=private.center_plan_actor_unit(u,_center);
  IF unit_ IS NULL THEN RAISE EXCEPTION 'Chưa được phân công vị trí hợp lệ tại hệ này.' USING ERRCODE='42501'; END IF;
@@ -341,7 +341,7 @@ DECLARE u uuid:=auth.uid(); prev text;
 BEGIN
  IF _center NOT IN ('b2b','distribution','showroom') OR
  _period_kind NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200 OR
- _period NOT BETWEEN 1 AND CASE _period_kind WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ (_period<1 OR (_period_kind='month' AND _period>12) OR (_period_kind='quarter' AND _period>4) OR (_period_kind='year' AND _period<>1))
  THEN RAISE EXCEPTION 'Kỳ không hợp lệ.'; END IF;
  IF private.center_plan_actor_unit(u,_center) IS NULL
  THEN RAISE EXCEPTION 'Không có quyền nộp kế hoạch.' USING ERRCODE='42501'; END IF;
