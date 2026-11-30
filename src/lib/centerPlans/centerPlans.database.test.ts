@@ -69,9 +69,10 @@ beforeAll(async()=>{
   const milestones = readFileSync('drizzle/migrations/0127_biz_deadline_milestones.sql','utf8');
   const at = milestones.indexOf('CREATE OR REPLACE FUNCTION public.biz_milestone_at(');
   if (at < 0) throw new Error('Missing milestone calculator in the migration');
-  const until = milestones.indexOf('END $;',at);
+  const terminator = 'END ' + String.fromCharCode(36,36) + ';';
+  const until = milestones.indexOf(terminator,at);
   if (until < 0) throw new Error('Incomplete milestone calculator');
-  await db.exec(milestones.slice(at,until+'END $;'.length));
+  await db.exec(milestones.slice(at,until+terminator.length));
   for (const [id,parent,name,kind] of [
     [b2bRoot,null,'B2B','system'],
     ['b2b-dept',b2bRoot,'Phòng B2B 1','department'],
