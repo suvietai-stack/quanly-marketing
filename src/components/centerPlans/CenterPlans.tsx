@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { FileText, ExternalLink, RefreshCw, Send, Pencil, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '@/lib/auth';
@@ -125,6 +126,12 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   </section>;
 
   return <div className="space-y-5 pb-28 sm:pb-8">
+    {access.data && Object.values(access.data).filter(Boolean).length > 1 &&
+      <nav aria-label="Chuyển khu vực Kế hoạch" className="flex flex-wrap gap-2 border-b pb-3">
+        {access.data.b2b && <Button size="sm" variant={area === 'b2b' ? 'default' : 'outline'} asChild><Link to="/biz/plans">B2B</Link></Button>}
+        {access.data.distribution && <Button size="sm" variant={area === 'distribution' ? 'default' : 'outline'} asChild><Link to="/distribution/plans">Phân Phối</Link></Button>}
+        {access.data.showroom && <Button size="sm" variant={area === 'showroom' ? 'default' : 'outline'} asChild><Link to="/showroom/plans">Showroom</Link></Button>}
+      </nav>}
     <div className="flex flex-wrap items-center gap-3">
       <Tabs value={kind} onValueChange={changeKind}>
         <TabsList><TabsTrigger value="month">Tháng</TabsTrigger><TabsTrigger value="quarter">Quý</TabsTrigger><TabsTrigger value="year">Năm</TabsTrigger></TabsList>
