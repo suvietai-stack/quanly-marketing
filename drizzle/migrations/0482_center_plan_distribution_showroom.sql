@@ -104,6 +104,41 @@ BEGIN
   'showroom',public.is_super_admin(u) OR private.center_plan_actor_unit(u,'showroom') IS NOT NULL);
 END $$;
 
+-- Read the existing shared milestone config without the legacy biz.* gate:
+-- Showroom/Distribution are authorized through canonical org roles above.
+-- This function is private and never granted to authenticated clients.
+CREATE OR REPLACE FUNCTION private.center_plan_phase(
+ _pk text,_year integer,_period integer,_now timestamptz DEFAULT now())
+RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $
+DECLARE r jsonb; ex jsonb; ek text; m text;
+        opened timestamptz; due timestamptz; late_close timestamptz;
+BEGIN
+ IF _pk NOT IN ('month','quarter','year') OR _year NOT BETWEEN 2000 AND 2200
+ OR _period NOT BETWEEN 1 AND CASE _pk WHEN 'month' THEN 12 WHEN 'quarter' THEN 4 ELSE 1 END
+ THEN RAISE EXCEPTION 'Kỳ không hợp lệ.'; END IF;
+ m:='plan_'||_pk;
+ ek:=_year::text||'-'||lpad(_period::text,2,'0');
+ SELECT data->m INTO r FROM public.biz_deadline_config WHERE id=true;
+ IF r IS NULL THEN RETURN 'none'; END IF;
+ ex:=r->'exceptions'->ek;
+ opened:=CASE WHEN ex->>'open' IS NOT NULL
+   THEN ((ex->>'open')::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+   ELSE public.biz_milestone_at(r->'open',m,_year,_period) END;
+ due:=CASE WHEN ex->>'due' IS NOT NULL
+   THEN ((ex->>'due')::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+   WHEN jsonb_typeof(ex)='string'
+   THEN ((ex#>>'{}')::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+   ELSE public.biz_milestone_at(r->'due',m,_year,_period) END;
+ late_close:=CASE WHEN ex->>'late_close' IS NOT NULL
+   THEN ((ex->>'late_close')::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+   ELSE public.biz_milestone_at(r->'late_close',m,_year,_period) END;
+ IF due IS NULL THEN RETURN 'none'; END IF;
+ IF opened IS NOT NULL AND _now < opened THEN RETURN 'not_open'; END IF;
+ IF late_close IS NOT NULL AND _now > late_close THEN RETURN 'closed'; END IF;
+ IF _now > due THEN RETURN 'overdue'; END IF;
+ RETURN 'open';
+END $;
+
 -- One late-submission request ledger across the three areas.
 CREATE TABLE IF NOT EXISTS public.center_plan_late_requests (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -210,7 +245,7 @@ BEGIN
    ON d.center=_center AND d.user_id=staff.user_id AND d.period_kind=_period_kind
    AND d.year=_year AND d.period=_period
  ),'[]'::jsonb),
- 'phase',public.biz_any_phase('plan',_period_kind,_year,_period,now()),
+ 'phase',private.center_plan_phase(_period_kind,_year,_period,now()),
  'server_now',now());
 END $$;
 
@@ -245,7 +280,7 @@ BEGIN
  IF _submit AND d.first_submitted_at IS NULL THEN
    DECLARE phase_ text; approval_id uuid;
    BEGIN
-     phase_:=public.biz_any_phase('plan',_period_kind,_year,_period,now());
+     phase_:=private.center_plan_phase(_period_kind,_year,_period,now());
      IF phase_='not_open' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch chưa mở.'; END IF;
      IF phase_='closed' THEN RAISE EXCEPTION 'Kỳ nộp kế hoạch đã đóng.'; END IF;
      IF phase_='overdue' THEN
@@ -312,7 +347,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Không có quyền nộp kế hoạch.' USING ERRCODE='42501'; END IF;
  IF length(btrim(coalesce(_reason,'')))<5 OR length(_reason)>2000
  THEN RAISE EXCEPTION 'Cần nêu lý do nộp bù từ 5 đến 2000 ký tự.'; END IF;
- IF public.biz_any_phase('plan',_period_kind,_year,_period,now())<>'overdue'
+ IF private.center_plan_phase(_period_kind,_year,_period,now())<>'overdue'
  THEN RAISE EXCEPTION 'Chỉ xin nộp bù trong giai đoạn quá hạn chưa đóng.'; END IF;
  IF EXISTS(SELECT 1 FROM public.center_plan_documents d
    WHERE d.center=_center AND d.user_id=u AND d.period_kind=_period_kind
@@ -347,6 +382,7 @@ BEGIN
  updated_at=now() WHERE id=_id;
 END $;
 
+REVOKE ALL ON FUNCTION private.center_plan_phase(text,integer,integer,timestamptz) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION private.center_plan_role_ok(text,text),private.center_plan_root(text),
  private.center_plan_actor_unit(uuid,text),private.center_plan_can_review(uuid,text,text)
  FROM PUBLIC,anon,authenticated;
