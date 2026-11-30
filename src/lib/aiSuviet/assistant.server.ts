@@ -78,7 +78,7 @@ export async function callAiProvider(instructions:string,input:unknown,maxOutput
       method:'POST',signal:controller.signal,
       headers:{'Authorization':`Bearer ${key}`,'Content-Type':'application/json'},
       body:JSON.stringify({
-        model:process.env.SUVIET_AI_MODEL||'gpt-6-luna',
+        model:process.env.SUVIET_AI_MODEL?.trim()||'gpt-4.1-mini',
         instructions,input,max_output_tokens:maxOutput,store:false,
         ...(structured?{text:{format:{type:'json_schema',name:'personal_reply',strict:true,schema:{type:'object',properties:{answer:{type:'string'},memories:{type:'array',items:{type:'object',properties:{key:{type:'string'},content:{type:'string'}},required:['key','content'],additionalProperties:false}}},required:['answer','memories'],additionalProperties:false}}}}:{}),
       }),
