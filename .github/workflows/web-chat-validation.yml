@@ -1,5 +1,8 @@
 name: Web Chat validation
 on:
+  push:
+    branches: [main]
+    paths: ['src/lib/webChat/**', 'src/components/webChat/**', 'src/routes/web-chat.tsx', 'src/routes/api/public/web-chat/**', 'src/lib/webForms/wf.server.ts', 'wordpress/suviet-base-chat/**', 'tests/web-chat/**', 'public/downloads/suviet-base-chat.zip', '.github/workflows/web-chat-validation.yml']
   pull_request:
     paths: ['src/lib/webChat/**', 'src/components/webChat/**', 'src/routes/web-chat.tsx', 'src/routes/api/public/web-chat/**', 'wordpress/suviet-base-chat/**', 'tests/web-chat/**', 'supabase/migrations/20261115090000_web_chat.sql', 'supabase/migrations/20261116100000_web_chat_presence.sql', 'public/downloads/suviet-base-chat.zip', 'scripts/package-web-chat.py', '.github/workflows/web-chat-validation.yml']
   workflow_dispatch:
