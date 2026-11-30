@@ -109,7 +109,7 @@ END $$;
 -- This function is private and never granted to authenticated clients.
 CREATE OR REPLACE FUNCTION private.center_plan_phase(
  _pk text,_year integer,_period integer,_now timestamptz DEFAULT now())
-RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $
+RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$
 DECLARE r jsonb; ex jsonb; ek text; m text;
         opened timestamptz; due timestamptz; late_close timestamptz;
 BEGIN
@@ -137,7 +137,7 @@ BEGIN
  IF late_close IS NOT NULL AND _now > late_close THEN RETURN 'closed'; END IF;
  IF _now > due THEN RETURN 'overdue'; END IF;
  RETURN 'open';
-END $;
+END $$;
 
 -- One late-submission request ledger across the three areas.
 CREATE TABLE IF NOT EXISTS public.center_plan_late_requests (
@@ -336,7 +336,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_late_request(
  _center text,_period_kind text,_year integer,_period integer,_reason text)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE u uuid:=auth.uid(); prev text;
 BEGIN
  IF _center NOT IN ('b2b','distribution','showroom') OR
@@ -363,11 +363,11 @@ BEGIN
  ON CONFLICT(center,user_id,period_kind,year,period)
  DO UPDATE SET reason=excluded.reason,status='pending',reviewer_id=NULL,
    review_comment=NULL,updated_at=now();
-END $;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.center_plan_late_review(
  _id uuid,_approve boolean,_comment text DEFAULT NULL)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE u uuid:=auth.uid(); lr public.center_plan_late_requests; own_unit text;
 BEGIN
  SELECT * INTO STRICT lr FROM public.center_plan_late_requests WHERE id=_id FOR UPDATE;
@@ -380,7 +380,7 @@ BEGIN
  SET status=CASE WHEN _approve THEN 'approved' ELSE 'rejected' END,
  reviewer_id=u,review_comment=nullif(btrim(_comment),''),
  updated_at=now() WHERE id=_id;
-END $;
+END $$;
 
 REVOKE ALL ON FUNCTION private.center_plan_phase(text,integer,integer,timestamptz) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION private.center_plan_role_ok(text,text),private.center_plan_root(text),
