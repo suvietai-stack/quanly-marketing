@@ -5,6 +5,8 @@ export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom';
 export type CenterPlanPeriod = 'month' | 'quarter' | 'year';
 export type CenterPlanAccess = Record<CenterPlanArea, boolean>;
 export type CenterPlanStatus = 'missing' | 'draft' | 'submitted' | 'changes' | 'resubmitted';
+export type CenterPlanPhase = 'none' | 'not_open' | 'open' | 'overdue' | 'closed';
+export interface CenterPlanResult { rows: CenterPlanRow[]; phase: CenterPlanPhase; server_now: string }
 
 export interface CenterPlanRow {
   id: string | null;
@@ -52,12 +54,14 @@ export function centerPlanAccessQuery(uid: string) {
 export function centerPlanRowsQuery(uid: string, area: CenterPlanArea, kind: CenterPlanPeriod, year: number, period: number) {
   return queryOptions({
     queryKey: ['center-plans', uid, area, kind, year, period],
-    queryFn: async (): Promise<CenterPlanRow[]> => {
+    queryFn: async (): Promise<CenterPlanResult> => {
       const { data, error } = await supabase.rpc('center_plan_read' as never, {
         _center: area, _period_kind: kind, _year: year, _period: period,
       } as never);
       if (error) throw error;
-      return (data ?? []) as unknown as CenterPlanRow[];
+      const result = data as unknown as CenterPlanResult | null;
+      if (!result || !Array.isArray(result.rows)) throw new Error('Dữ liệu kế hoạch không hợp lệ.');
+      return result;
     },
     staleTime: 15_000,
     retry: 1,
