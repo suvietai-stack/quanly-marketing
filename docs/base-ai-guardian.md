@@ -1,72 +1,37 @@
-# Base AI Guardian — giai đoạn 1
+# Base AI Guardian — cấu trúc thống nhất
 
-## Đã triển khai trong nhánh này
-- GitHub Actions cron mỗi 30 phút (*/30 * * * *), có chạy thủ công.
-- Đọc GitHub Issues mở có nhãn `base-bug`, tổng hợp và dùng OpenAI Responses API phân tích.
-- Ghi kết quả điều tra vào comment của Issue, đánh dấu tránh phân tích lặp lại.
-- Tạo báo cáo đợt chạy; gửi báo cáo đến Admin qua Zalo OA *nếu đủ cấu hình và người nhận đủ điều kiện nhận tin tư vấn*.
-- Không có quyền tự deploy/merge; chưa tự sửa code, chưa nhận telemetry trực tiếp từ người dùng Base.
+**Trạng thái: mã nguồn đang ở Draft PR #75, chưa deploy.**
 
-## Cấu hình GitHub
-Repository Settings > Secrets and variables > Actions:
-- Secret `OPENAI_API_KEY`: dùng key dịch vụ AI hiện có của Base, cấp cho runner an toàn. Không đưa key vào code.
-- Variable `GUARDIAN_OPENAI_MODEL`: model hợp lệ cho Responses API, để trống sẽ dùng mặc định `gpt-5-mini`.
-- Secret `ZALO_OA_ACCESS_TOKEN`: token OA hợp lệ được cấp qua app đã ủy quyền; cần cơ chế làm mới token khi hết hạn.
-- Secret `ZALO_ADMIN_UID`: user ID của Admin trong chính OA này.
-- Variable `ZALO_OA_CS_ALLOWED`: chỉ bật `true` khi Admin đủ điều kiện nhận **Tin Tư vấn** theo chính sách Zalo (như trong khung 48 giờ kể từ tương tác). Không bật lâu dài một cách mù quáng.
+## Luồng duy nhất
+1. Base tự bắt lỗi JS/Promise ở `GuardianErrorCapture`.
+2. POST `/api/public/guardian/report` xác thực Supabase session, băm định danh lỗi và ghi `base_guardian_errors` (RLS, không đọc trực tiếp từ client).
+3. Khi phát hiện lỗi mới, Base thử báo riêng cho Admin qua **Zalo OA đang tích hợp sẵn**. Phải đáp ứng điều kiện gửi Tin Tư vấn của OA; không gửi tràn lan.
+4. Một workflow `.github/workflows/base-ai-guardian-private.yml` chạy mỗi 30 phút, gọi endpoint có xác thực `/api/public/guardian/cron`.
+5. Worker Base dùng **`callAiProvider` của AI Sứ Việt/Đốm**, lưu phân tích và thử gửi thông báo trạng thái từng mã lỗi qua Zalo OA.
+6. Admin xem tại **Cài đặt → AI Guardian**, cùng dữ liệu với worker. Không có dashboard GitHub Issues riêng.
 
-## Điều kiện quan trọng cho Zalo OA
-Từ 2026, tin nhắn thông báo chủ động qua Zalo phụ thuộc loại tin. Tin Tư vấn có điều kiện tương tác; các thông báo gửi ngoài khung có thể phải dùng ZBS Template Message đã được duyệt, cấu hình đúng UID/số điện thoại và các quy định Zalo. Không tự động gửi tin ngoài chính sách. Token cần bảo quản trong secrets. Không đưa log nhạy cảm vào Zalo.
+## Những phần KHÔNG tự nhận là đã có
+- **Chưa có Agent tự sửa code**. Phiên bản này chỉ tự nhận diện, phân loại và phân tích. Việc tạo code patch/PR, chạy kiểm thử, duyệt và triển khai là giai đoạn tiếp.
+- Chưa có kiểm thử build hoặc thử nghiệm end-to-end với hệ Base production.
+- Chưa chạy SQL vì Supabase đang kết nối trong phiên làm việc **không phải database Base**.
+- Chưa có bảo đảm tin Zalo chủ động gửi được ngoài cửa sổ tương tác OA. Cần template ZBS được duyệt nếu áp dụng.
+- Không ghi log stacktrace, dữ liệu form, token, đường dẫn có query string để giảm rủi ro lộ thông tin.
 
-Tham khảo:
-- https://oa.zalo.me/home/documents/guides/tong-quan-cac-loai-tin-nhan-tren-zalo-official-account-_3651713298729094511
-- https://docs.zaloplatforms.com/docs/OA/tin-nhan/tin-tu-van/gui-tin-tu-van-dinh-kem-anh
+## Cấu hình để chạy thực tế
+1. Chạy `docs/sql/base-guardian-schema.sql` **trên đúng Supabase Base**, rà lại quyền trước khi chạy.
+2. Hosting Base: thiết lập `BASE_GUARDIAN_CRON_TOKEN`, `GUARDIAN_ZALO_ADMIN_UID` và (nếu Admin đủ điều kiện nhận tin tư vấn) `GUARDIAN_ZALO_CS_ALLOWED=true`.
+3. GitHub Actions secret: `BASE_GUARDIAN_CRON_TOKEN` cùng token máy chủ; variable `BASE_GUARDIAN_URL=https://base.suviet.vn`.
+4. Cấu hình OpenAI và Zalo OA tiếp tục dùng kết nối có sẵn bên trong Base. Kiểm tra chức năng Đốm và OA trước khi bật.
+5. Chạy CI `base-ai-guardian-validation.yml`, kiểm tra xác thực API, chống gửi trùng, báo cáo admin và gửi tin Zalo thực tế.
+6. Chỉ merge và publish khi kiểm thử đạt.
 
-## Cách thử
-1. Tạo Issue nhãn `base-bug` có mô tả lỗi không chứa thông tin nhạy cảm.
-2. Vào GitHub Actions > Base AI Guardian > Run workflow.
-3. Xem log và comment của Issue.
-4. Xác nhận OA UID, token, điều kiện nhận tin rồi thử gửi tin thực tế.
-5. Khi chạy ổn, merge PR vào main để cron bắt đầu hoạt động.
+## Bảo mật
+- Bảng lỗi bật RLS, không cấp Data API quyền trực tiếp cho `anon`/`authenticated`; truy vấn qua server với xác thực admin.
+- API thu thập lỗi chỉ nhận access token Supabase hợp lệ, dữ liệu tối giản và không đưa lỗi nhân viên ra GitHub.
+- Cron xác thực bằng token máy chủ, không gọi OpenAI từ client.
+- Không tự sửa cấu trúc tổ chức, Role, RLS, dữ liệu tài chính hoặc tự merge code.
 
-## Công việc tiếp theo
-- Đấu nối telemetry frontend/API và phản hồi của Đốm với kho lỗi riêng, có gộp trùng và che PII.
-- Tái sử dụng service OpenAI của Base (chưa xác minh được endpoint thực tế từ repository).
-- Bổ sung tự động tạo nhánh, bản vá, PR và kiểm thử hồi quy; chỉ cho phép tự triển khai sau khi kiểm chứng.
-- Tích hợp báo cáo trong giao diện Admin; delivery log và retry; hỗ trợ ZBS template đã duyệt cho cảnh báo chủ động.
-
-## Cảnh báo từng lỗi ngay khi phát hiện (qua GitHub Issues)
-- Workflow `.github/workflows/base-ai-guardian-alert.yml` kích hoạt khi Issue có nhãn `base-bug` được mở/gắn nhãn, mở lại hoặc đóng.
-- Mỗi lỗi gửi **một thông báo độc lập** đến Admin qua Zalo OA, gồm mã Issue, tiêu đề, mức độ, trạng thái và liên kết chi tiết.
-- Sau khi phân tích, chu kỳ 30 phút gửi một cập nhật riêng của lỗi đó: `Đã phân tích, chưa fix`. Báo cáo tổng hợp vẫn gửi riêng.
-- Trạng thái Issue đóng **không** được coi là đã fix thành công nếu chưa có kiểm thử xác nhận.
-- Mới triển khai trên nhánh PR. Chưa nhận sự kiện lỗi trực tiếp từ ứng dụng Base; việc bắt lỗi thời gian thực tại trình duyệt/API cần kết nối hệ thống telemetry với luồng ghi nhận Issue.
-- Tin Zalo OA bị ràng buộc điều kiện nhận tin và cấu hình OA; không thể bảo đảm gửi được đến Admin khi chưa có token, UID, điều kiện hợp lệ và thử nghiệm thực tế.
-
-## Giai đoạn 2 — code tích hợp trực tiếp vào Base (trên nhánh PR, chưa deploy)
-- `GuardianErrorCapture` trong root: lắng nghe lỗi JavaScript và promise bị reject, chỉ gửi mã loại lỗi + pathname. Không gửi stack trace, query string, nội dung biểu mẫu.
-- `POST /api/public/guardian/report`: xác thực Supabase JWT, gộp chữ ký lỗi, giảm lặp trong 60 giây; ghi kho lỗi riêng, thử thông báo Zalo OA ngay khi ghi nhận lỗi mới.
-- `docs/sql/base-guardian-schema.sql`: schema `base_guardian_errors` riêng tư; RLS bật, không cấp quyền client; phải chạy trên **đúng Supabase Base** sau khi rà soát.
-- Cài đặt → `AI Guardian` (quản trị viên): xem danh sách từng lỗi, số lượt, phân hệ, mức độ, kết quả phân tích từ bảng riêng tư. Dữ liệu chỉ đọc qua server function có xác thực.
-- `POST /api/public/guardian/cron`: endpoint có token riêng. Gọi AI qua `callAiProvider` có sẵn trong Base/Đốm, ghi phân tích; thử gửi kết quả riêng từng lỗi qua Zalo OA.
-- `.github/workflows/base-ai-guardian-private.yml`: lịch 30 phút gọi endpoint Base; chỉ hoạt động sau khi merge vào nhánh main và cấu hình bí mật.
-- Workflow GitHub Issue analyzer cũ đã chuyển sang chạy thủ công để tránh trùng lịch.
-- `.github/workflows/base-ai-guardian-validation.yml`: build dự án trên PR.
-
-### Cấu hình triển khai bổ sung
-Trên hosting Base:
-- `BASE_GUARDIAN_CRON_TOKEN`: token dài ngẫu nhiên; chỉ server đọc.
-- `GUARDIAN_ZALO_ADMIN_UID`: UID Admin đã tương tác với OA hiện có.
-- `GUARDIAN_ZALO_CS_ALLOWED`: chỉ đặt `true` khi điều kiện nhận tin tư vấn thực tế được bảo đảm; nếu muốn nhắn chủ động bất cứ lúc nào, cần tích hợp template Zalo hợp lệ.
-- Không cần OpenAI key thứ hai: worker gọi `callAiProvider` và `providerKey()` sẵn có.
-Trên GitHub Actions:
-- Secret `BASE_GUARDIAN_CRON_TOKEN`: cùng giá trị token máy chủ.
-- Variable `BASE_GUARDIAN_URL`: `https://base.suviet.vn`.
-
-### Hạn chế và bước còn thiếu
-- Chưa chạy schema trên database Base vì kết nối Supabase trong phiên triển khai này không phải dự án Base.
-- Chưa có môi trường CI/preview và bí mật runtime để thử gửi thật đến OA hay chạy cron thật.
-- **Chưa tự sửa code**. Đang tự thu thập, phân tích và lưu kết quả. Tự sửa cần agent có sandbox và quyền tạo PR kiểm thử; không được coi `analyzed` là `resolved`.
-- Chưa có cảnh báo mạnh ngoài cửa sổ tương tác OA (ZBS template cần phê duyệt).
-- Không cam kết phản ứng tức thì nếu backend/OA/network không hoạt động. Khi OA thất bại, sự kiện vẫn được lưu trong cơ sở dữ liệu.
-
+## Vấn đề cần phát triển tiếp
+- Bổ sung tín hiệu lỗi nghiệp vụ (API lưu thất bại, timeout).
+- Cơ chế xử lý cảnh báo Zalo thất bại, retry an toàn và ZBS Template.
+- Bộ Fixer tạo PR kèm test trong môi trường cách ly, không thay đổi trực tiếp `main`.
