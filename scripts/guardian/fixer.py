@@ -119,4 +119,13 @@ def main():
         raise
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--probe"]:
+        if len(TOKEN) < 24: raise RuntimeError("Guardian cron token not configured")
+        item = api({"action":"next"}).get("issue")
+        found = bool(item)
+        print("Eligible analyzed Base errors:", 1 if found else 0)
+        if os.getenv("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                output.write("has_work=" + ("true" if found else "false") + "\n")
+    else:
+        main()
