@@ -6,6 +6,7 @@ on:
       - 'src/components/k3Hub/**'
       - 'src/lib/k3Hub/**'
       - 'src/routes/k3-center.tsx'
+      - 'src/routes/marketing.3k.tsx'
       - 'src/lib/navigation.ts'
       - '.github/workflows/k3-production-smoke.yml'
 jobs:
@@ -28,13 +29,14 @@ jobs:
             found=0
             while IFS= read -r asset; do
               curl --compressed -fsSL --max-time 30 "${APP_ORIGIN}${asset}" -o /tmp/k3-smoke/asset.js || continue
-              if grep -aFq '/k3-center' /tmp/k3-smoke/asset.js                   && grep -aFq '3K Showroom' /tmp/k3-smoke/asset.js; then
+              if grep -aFq '/k3-center' /tmp/k3-smoke/asset.js                   && grep -aFq '3K Showroom' /tmp/k3-smoke/asset.js \
+                  && grep -aFq '3K Marketing' /tmp/k3-smoke/asset.js; then
                 found=1
                 break
               fi
             done < /tmp/k3-smoke/assets.txt
             if [ "$found" -eq 1 ]; then
-              echo 'PASS: live production JavaScript contains unified 3K hub and Showroom menu'
+              echo 'PASS: live production JavaScript contains unified 3K, Showroom and Marketing menu'
               exit 0
             fi
             echo "Still waiting for newly published JS (attempt $attempt)"
