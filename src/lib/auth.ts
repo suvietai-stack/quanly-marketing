@@ -826,7 +826,7 @@ export function allDependents(parentKey: PermissionKey): PermissionKey[] {
 
 export const PERMISSION_GROUPS: PermissionGroup[] = [
   "Hộp thư", "Tổng Quan", "Task", "Thương Hiệu", "Dự Án Web", "Social", "Local",
-  "Video", "Thiết Kế", "Báo Cáo", "Tín Hiệu Cơ Hội", "KPI / Giao KPI", "Đơn Từ & Phê Duyệt", "Tài Chính Kế Toán", "Quản trị Kinh doanh", "Quản lý 3K", "Cài Đặt", "Tài khoản", "Cơ cấu tổ chức",
+  "Video", "Thiết Kế", "Báo Cáo", "Tín Hiệu Cơ Hội", "Đơn Từ & Phê Duyệt", "Tài Chính Kế Toán", "Quản trị Kinh doanh", "Quản lý 3K", "Cài Đặt", "Tài khoản", "Cơ cấu tổ chức",
 ];
 
 
