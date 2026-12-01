@@ -6,7 +6,6 @@ export type NavGroup = { label: string; icon?: LucideIcon; items: NavItem[]; com
 export const navigationGroups: NavGroup[] = [
   { label: "Điều hành", icon: LayoutDashboard, items: [
 { to: "/", label: "Dashboard", icon: LayoutDashboard, exact: true, perm: "overview.view" },
-      { to: "/tasks", label: "Task To-do List", icon: ListChecks, perm: "task.view" },
 { to: "/approvals", label: "Phê duyệt", icon: ClipboardCheck },
     { to: "/community", label: "Cộng đồng Sứ Việt", icon: MessageCircleHeart },
     { to: "/k3-center", label: "Trung tâm 3K", icon: ClipboardCheck, perm: "k3hub.center" },
