@@ -126,7 +126,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     retry: 0,
   });
 
-  const visibleGroups = visibleNavigation({ can, isSuperAdmin,
+  // Marketing 3K shortcut follows the effective server policy and appointment,
+  // rather than displaying a permanently enabled menu after a policy change.
+  const marketingK3Access = useQuery({
+    queryKey: ['k3hub-marketing-menu', user?.id],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('k3hub_marketing_menu_read');
+      if (error) throw error;
+      return data === true;
+    },
+    enabled: !!user?.id && (isSuperAdmin || can('k3.use') || can('k3hub.center')),
+    staleTime: 120_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+
+  const visibleGroups = visibleNavigation({ can, isSuperAdmin, marketingK3Eligible: marketingK3Access.data === true,
     centerPlanAreas: centerPlanAccess.data ?? undefined, designTeam:isSuperAdmin || !!designTeamQuery.data, isKpiAdmin, isKpiManager,
     kpiEnabled: isKpiV2Enabled(), hasAssignedApprovals: !!approvals.data?.has_assigned,
     canApprove, pendingCount, approvalsEligible });
