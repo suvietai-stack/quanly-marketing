@@ -36,7 +36,8 @@ export async function loadSao(userId: string, admin = false): Promise<SaoData> {
   const resolvedGifts = await Promise.all((gifts.data ?? []).map(async (gift) => {
     if (!gift.image_url.startsWith('storage:')) return gift;
     const image = await supabase.storage.from('sao-gifts').createSignedUrl(gift.image_url.slice(8), 3600);
-    if (image.error) throw image.error;
+    // A missing gift image must not block the whole Sao wallet; keep the stored ref so admins can re-upload.
+    if (image.error) return { ...gift, image_url: '', image_ref: gift.image_url };
     return { ...gift, image_url: image.data.signedUrl, image_ref: gift.image_url };
   }));
   return { balance: wallet.data?.balance ?? 0, held: wallet.data?.held ?? 0, gifts: resolvedGifts, ledger: ledger as Ledger[], requests: requests as Redemption[], rules: (rules.data ?? []) as Program[], events: events.data ?? [] };
