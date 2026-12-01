@@ -6,6 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { getGuardianReports } from "@/lib/guardian/guardian.functions";
 
+const statusNames: Record<string, string> = {
+  new: "Mới ghi nhận", analyzing: "GPT đang phân tích", analyzed: "Đã phân tích",
+  fixing: "Có PR chờ duyệt", resolved: "Đã xác nhận xử lý", failed: "Cần kiểm tra",
+};
+function draftPrUrl(analysis: string | null) {
+  const match = analysis?.match(/https:\/\/github\.com\/suvietai-stack\/quanly-marketing\/pull\/\d+/);
+  return match?.[0] || null;
+}
 export function AiGuardianSettings() {
   const read = useServerFn(getGuardianReports);
   const query = useQuery({
@@ -51,12 +59,13 @@ export function AiGuardianSettings() {
       {issues.map(issue => <div key={issue.id} className="rounded-lg border p-3 space-y-2">
         <div className="flex flex-wrap justify-between items-center gap-2">
           <span className="text-xs text-muted-foreground">ERR-{issue.id.slice(0, 8).toUpperCase()} · {new Date(issue.first_seen).toLocaleString("vi-VN")}</span>
-          <div className="flex gap-1"><Badge variant={issue.status === "failed" ? "destructive" : "secondary"}>{issue.status}</Badge>
+          <div className="flex gap-1"><Badge variant={issue.status === "failed" ? "destructive" : "secondary"}>{statusNames[issue.status] || issue.status}</Badge>
             <Badge variant="outline">{issue.severity}</Badge></div>
         </div>
         <p className="text-sm font-medium break-words">{issue.route} · {issue.error_code}</p>
         <p className="text-xs text-muted-foreground">Số lượt: {issue.occurrences} · Lần cuối: {new Date(issue.last_seen).toLocaleString("vi-VN")}</p>
-        {issue.analysis && <p className="rounded bg-muted/50 p-2 text-sm whitespace-pre-line">{issue.analysis}</p>}
+        {issue.analysis && <p className="rounded bg-muted/50 p-2 text-sm whitespace-pre-line break-words">{issue.analysis}</p>}
+        {draftPrUrl(issue.analysis) && <a href={draftPrUrl(issue.analysis)!} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline underline-offset-2">Xem bản sửa GitHub đang chờ duyệt</a>}
       </div>)}
     </div>
     <p className="text-xs text-muted-foreground">Báo cáo dùng dữ liệu riêng tư trong Supabase của Base, không gửi log hoặc thông tin khách hàng lên GitHub.</p>

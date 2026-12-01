@@ -35,3 +35,15 @@
 - Bổ sung tín hiệu lỗi nghiệp vụ (API lưu thất bại, timeout).
 - Cơ chế xử lý cảnh báo Zalo thất bại, retry an toàn và ZBS Template.
 - Bộ Fixer tạo PR kèm test trong môi trường cách ly, không thay đổi trực tiếp `main`.
+
+## Giai đoạn 3 — Agent tự đề xuất bản sửa và chạy kiểm thử
+- Worker 30 phút phân tích lỗi bằng OpenAI sẵn có trong Base. Job `propose-fix` chạy sau đó, gọi endpoint `POST /api/public/guardian/fix` bằng cùng `BASE_GUARDIAN_CRON_TOKEN` dài tối thiểu 24 ký tự.
+- Endpoint `next` chỉ trả **1 lỗi đã phân tích**; GitHub runner xác định file `src/routes/<đường dẫn>.tsx` cùng route, không đọc database trực tiếp.
+- Endpoint `propose` dùng API của Đốm để trả một bản vá thống nhất cho **một file đơn lẻ**. Nếu thiếu bằng chứng hoặc bản vá không an toàn, không sửa.
+- Runner kiểm tra đường dẫn, chống patch nhiều file/xóa file, chạy `bun run build` và `bunx tsc --noEmit`. Chỉ khi đạt mới push branch `guardian/fix-XXXXXXXX` và tạo **Draft PR**.
+- Endpoint `result` cập nhật tình trạng lỗi thành `fixing` (đã có PR, chưa triển khai) hoặc `failed`; có thử gửi thông báo Zalo OA.
+- Những route chứa `auth/permission/role/settings/finance/payment/billing/salary/admin/account/secret/security/supabase/integration/api/guardian/organization` không được sửa tự động.
+- **Không tự merge hay tự deploy**; tất cả PR sửa code do AI phải được kiểm tra trước khi phát hành. Mục `Đã xử lý` chỉ dùng khi có xác minh thực tế.
+- Không cần thêm API Key OpenAI trong GitHub: AI được gọi tại backend Base; GitHub chỉ giữ token cron.
+- Nếu chưa cấu hình token ở Base hosting **và** GitHub Actions, chu kỳ sẽ lỗi cấu hình chứ không được ghi nhận là Agent đang chạy.
+- Kiểm thử production `scripts/guardian/healthcheck.py` kiểm tra cả endpoint Fixer từ chối người không có token.
