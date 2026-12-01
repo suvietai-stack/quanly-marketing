@@ -1,7 +1,7 @@
 import { BookOpenText, MessageCircleHeart, LayoutDashboard, ListChecks, Building2, Globe, Share2, MapPin, Video, Palette, Camera, BarChart3, Target, Settings, FileText, Radar, ClipboardCheck, PackageSearch, Truck, BanknoteArrowDown, Star, Gift, Wallet, Fingerprint, Trophy, Briefcase, Store, Megaphone, Users, MessageSquare, Package, CalendarDays, type LucideIcon } from 'lucide-react';
 import type { PermissionKey } from '@/lib/auth';
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; kpi?: boolean; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' };
+export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' };
 export type NavGroup = { label: string; icon?: LucideIcon; items: NavItem[]; comingSoon?: boolean };
 export const navigationGroups: NavGroup[] = [
   { label: "Điều hành", icon: LayoutDashboard, items: [
@@ -86,9 +86,9 @@ export const navigationGroups: NavGroup[] = [
     { to: "/ai-knowledge", label: "Kho kiến thức AI", icon: BookOpenText, adminOnly: true },
   ] },
 ];
-export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; isKpiAdmin: boolean; isKpiManager: boolean; kpiEnabled: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean; marketingK3Eligible?: boolean };
+export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean; marketingK3Eligible?: boolean };
 export function visibleNavigation(access: NavigationAccess): NavGroup[] {
-  const { can, isSuperAdmin, isKpiAdmin } = access;
+  const { can, isSuperAdmin } = access;
   // The cross-module approval aggregation may be slow/unavailable; capability to
   // enter the center must come from effective server permissions, not its item count.
   const canOpenApprovalCenter = !!access.approvalsEligible || isSuperAdmin || [
@@ -108,8 +108,8 @@ export function visibleNavigation(access: NavigationAccess): NavGroup[] {
       (!it.centerPlanArea || isSuperAdmin || access.centerPlanAreas?.[it.centerPlanArea] === true) &&
       (!it.anyPerm || (isSuperAdmin && it.to.startsWith('/biz')) ||
         (it.to === '/biz/approvals' && access.hasAssignedApprovals) ||
-        (isKpiAdmin && it.kpi) || it.anyPerm.some(can)) &&
-      (!it.kpi || access.kpiEnabled) && (!it.adminOnly || (it.to === '/organization' || it.to === '/ai-knowledge' ? isSuperAdmin : isKpiAdmin)))
+        it.anyPerm.some(can)) &&
+      (!it.adminOnly || isSuperAdmin))
       .map(it => it.to === '/settings' && access.canApprove && access.pendingCount > 0 ? { ...it, badge: `${access.pendingCount} chờ duyệt` } : it);
     return { ...group, items: items.length ? [...items, ...group.items.filter(it => it.comingSoon)] : [] };
   }).filter(group => group.comingSoon || group.items.length > 0);
