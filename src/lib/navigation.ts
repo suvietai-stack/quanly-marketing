@@ -46,8 +46,6 @@ export const navigationGroups: NavGroup[] = [
       { to: "/social", label: "Kênh Social", icon: Share2, perm: "social.view" },
       { to: "/local", label: "Local Map", icon: MapPin, perm: "local.view" },
 { to: "/videos", label: "Sản Xuất Video", icon: Video, perm: "video.view" },
-    { to: "/settings/kpi-v2", label: "Giao KPI", icon: Target, kpi: true, anyPerm: ["kpi.view_own", "kpi.view_all", "kpi.goal_create", "kpi.goal_edit", "kpi.goal_archive", "kpi.goal_delete", "kpi.kr_assign", "kpi.kr_adjust", "kpi.period_manage"] },
-    { to: "/reports-v2", label: "Báo cáo KPI", icon: FileText, kpi: true, anyPerm: ["kpi.report"] },
   ] },
   { label: "Thiết Kế", icon: Palette, items: [
     { to: '/orders', label: 'Tất cả thiết kế', icon: ListChecks, anyPerm: ['order.view','order.photo.view','order.marketing_design.view','order.order_mockup.view'] },
@@ -112,7 +110,6 @@ export function visibleNavigation(access: NavigationAccess): NavGroup[] {
         (it.to === '/biz/approvals' && access.hasAssignedApprovals) ||
         (isKpiAdmin && it.kpi) || it.anyPerm.some(can)) &&
       (!it.kpi || access.kpiEnabled) && (!it.adminOnly || (it.to === '/organization' || it.to === '/ai-knowledge' ? isSuperAdmin : isKpiAdmin)))
-      .map(it => it.to === '/settings/kpi-v2' && !access.isKpiManager ? { ...it, label: 'KPI của tôi' } : it)
       .map(it => it.to === '/settings' && access.canApprove && access.pendingCount > 0 ? { ...it, badge: `${access.pendingCount} chờ duyệt` } : it);
     return { ...group, items: items.length ? [...items, ...group.items.filter(it => it.comingSoon)] : [] };
   }).filter(group => group.comingSoon || group.items.length > 0);
