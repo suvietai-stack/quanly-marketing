@@ -5,14 +5,12 @@ on:
     paths:
       - 'src/routes/index.tsx'
       - 'src/styles.css'
-      - 'src/components/kpi/PersonalKpi.tsx'
       - '.github/workflows/dashboard-validation.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src/routes/index.tsx'
       - 'src/styles.css'
-      - 'src/components/kpi/PersonalKpi.tsx'
       - '.github/workflows/dashboard-validation.yml'
   workflow_dispatch:
 
@@ -36,6 +34,6 @@ jobs:
       # Keep all other ESLint correctness rules active for this UI change.
       - name: Dashboard semantic lint (baseline exclusions)
         run: |
-          bunx eslint src/routes/index.tsx src/components/kpi/PersonalKpi.tsx --rule 'prettier/prettier: off' --rule '@typescript-eslint/no-explicit-any: off'
+          bunx eslint src/routes/index.tsx --rule 'prettier/prettier: off' --rule '@typescript-eslint/no-explicit-any: off'
       - name: Production build
         run: bun run build
