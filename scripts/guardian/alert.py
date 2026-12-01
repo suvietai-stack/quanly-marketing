@@ -36,14 +36,14 @@ def main():
     if action == "labeled" and event.get("label", {}).get("name") != "base-bug":
         return
     number = str(issue.get("number", "?"))
-    title = re.sub(r"[\\r\\n\\t]+", " ", issue.get("title", ""))[:140]
+    title = re.sub(r"[\\r\n\\t]+", " ", issue.get("title", ""))[:140]
     severity = next((x for x in ["critical", "high", "medium", "low"] if x in labels), "chua phan loai")
     status = "Da dong (chua xac minh da fix)" if action == "closed" else ("Mo lai" if action == "reopened" else "Moi ghi nhan")
-    message = ("BASE AI GUARDIAN | CANH BAO TUNG LOI\\n"
-               + "Ma loi: #" + number + "\\n"
-               + "Loi: " + title + "\\n"
-               + "Muc do: " + severity + "\\n"
-               + "Trang thai: " + status + "\\n"
+    message = ("BASE AI GUARDIAN | CANH BAO TUNG LOI\n"
+               + "Ma loi: #" + number + "\n"
+               + "Loi: " + title + "\n"
+               + "Muc do: " + severity + "\n"
+               + "Trang thai: " + status + "\n"
                + "Chi tiet: " + issue.get("html_url", ""))
     print(message)
     send(message)
