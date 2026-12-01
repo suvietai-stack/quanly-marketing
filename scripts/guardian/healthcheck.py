@@ -37,6 +37,7 @@ def main():
     check("homepage", "/", "GET", {200, 302, 303, 307, 308})
     check("guardian_admin_route", "/settings?tab=guardian", "GET", {200, 302, 303, 307, 308})
     check("guardian_cron_rejects_anonymous", "/api/public/guardian/cron", "POST", {401}, b"{}")
+    check("guardian_fixer_rejects_anonymous", "/api/public/guardian/fix", "POST", {401}, b'{"action":"next"}')
     check("guardian_reporting_rejects_anonymous", "/api/public/guardian/report", "POST",
           {401}, b'{"kind":"javascript","route":"/","error_code":"Test"}')
     print(json.dumps({"base": BASE, "results": RESULTS}, ensure_ascii=False, indent=2))
