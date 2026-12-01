@@ -9,7 +9,6 @@ on:
       - "src/routes/settings.tsx"
       - ".github/workflows/base-ai-guardian*.yml"
       - "docs/sql/base-guardian-schema.sql"
-      - ".github/workflows/base-ai-guardian-validation.yml"
 permissions:
   contents: read
 jobs:
@@ -18,9 +17,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run build
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bunx tsc --noEmit
