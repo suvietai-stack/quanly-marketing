@@ -9,6 +9,7 @@ on:
       - ".github/workflows/base-production-health.yml"
       - "src/routes/api/public/guardian/**"
       - "src/components/guardian/**"
+      - "scripts/guardian/**"
 permissions:
   contents: read
   issues: write
