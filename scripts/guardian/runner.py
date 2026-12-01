@@ -71,6 +71,13 @@ def main():
                    {"body": MARKER + "\n## AI Guardian analysis\n\n" + analysis +
                     "\n\n**Status:** analysis only; not fixed. Candidate fixes require separate tested PR."})
             report.append("#" + str(number) + ": da phan tich, cho PR")
+            try:
+                notify("BASE AI GUARDIAN | KET QUA TUNG LOI\\n"
+                       + "Ma loi: #" + str(number) + "\\n"
+                       + "Trang thai: DA PHAN TICH, CHUA FIX\\n"
+                       + "Chi tiet: " + issue.get("html_url", ""))
+            except Exception as notification_error:
+                print("Individual Zalo update failed:", notification_error, file=sys.stderr)
         except Exception as error:
             print("Issue error", number, str(error), file=sys.stderr)
             report.append("#" + str(number) + ": xu ly that bai")
