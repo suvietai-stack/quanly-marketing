@@ -86,10 +86,10 @@ export function BizDeadlineEditor({reportOnly=false,planOnly=false}:{reportOnly?
     </div>
     {!reportOnly&&!planOnly&&<Button asChild variant="outline"><Link to="/biz/reports" search={{settings:'deadline'} as never}>Đi đến Cài đặt Báo cáo</Link></Button>}
     <div className="grid gap-4 lg:grid-cols-3">
-      {milestones.map((m) => <MilestoneCard key={m.key} meta={m} required={group==='report'} kind={kind} periodKind={group === 'goal' ? 'year' : periodKind} rule={rule[m.key]} onChange={(value) => update({ ...rule, [m.key]: value })} />)}
+      {milestones.map((m) => <MilestoneCard key={m.key} meta={m} planOnly={planOnly} required={group==='report'} kind={kind} periodKind={group === 'goal' ? 'year' : periodKind} rule={rule[m.key]} onChange={(value) => update({ ...rule, [m.key]: value })} />)}
     </div>
-    <SchedulePreview kind={kind} rule={rule} />
-    <ExceptionEditor daily={periodKind==='day'||periodKind==='week'} values={rule.exceptions ?? {}} onChange={(exceptions) => update({ ...rule, exceptions })} />
+    <SchedulePreview kind={kind} rule={rule} dueOnly={planOnly} />
+    <ExceptionEditor dueOnly={planOnly} daily={periodKind==='day'||periodKind==='week'} values={rule.exceptions ?? {}} onChange={(exceptions) => update({ ...rule, exceptions })} />
     <div className="flex flex-wrap items-center gap-3">
       <Button disabled={!form || save.isPending} onClick={submit}><Save className="h-4 w-4 mr-2" />Lưu cấu hình lịch nộp</Button>
       <p className="text-xs text-muted-foreground">Giờ Việt Nam · Ngày vượt cuối tháng được tính vào ngày cuối tháng · Hồ sơ đã nộp giữ nguyên hạn đã xác nhận.</p>
@@ -98,13 +98,13 @@ export function BizDeadlineEditor({reportOnly=false,planOnly=false}:{reportOnly?
   </div>;
 }
 
-function MilestoneCard({ meta, kind, periodKind, rule, onChange,required=false }: { required?:boolean;meta: (typeof MILESTONES)[number]; kind: string; periodKind: MilestonePeriod; rule: BizMilestoneRule | null | undefined; onChange: (v: BizMilestoneRule | null) => void }) {
+function MilestoneCard({ meta, kind, periodKind, rule, onChange,required=false,planOnly=false }: { planOnly?:boolean;required?:boolean;meta: (typeof MILESTONES)[number]; kind: string; periodKind: MilestonePeriod; rule: BizMilestoneRule | null | undefined; onChange: (v: BizMilestoneRule | null) => void }) {
   const enabled = !meta.optional || rule != null;
   const value = rule ?? {};
   const set = (field: keyof BizMilestoneRule, v: unknown) => onChange({ ...value, [field]: v });
   return <section className="border rounded-lg bg-card p-4 space-y-3">
     <div className="flex items-start justify-between gap-2">
-      <div><h3 className="font-semibold">{meta.label}</h3><p className="text-xs text-muted-foreground mt-1">{required?'Mốc bắt buộc cho chu kỳ Báo cáo.':meta.desc}</p></div>
+      <div><h3 className="font-semibold">{meta.label}</h3><p className="text-xs text-muted-foreground mt-1">{required?'Mốc bắt buộc cho chu kỳ Báo cáo.':planOnly?'Dùng để thống kê: nộp trước mốc này là Nộp đúng hạn, sau mốc này là Nộp quá hạn. Nhân viên vẫn nộp được sau hạn.':meta.desc}</p></div>
       {meta.optional && <Button variant={enabled ? 'secondary' : 'outline'} size="sm" disabled={required&&enabled} onClick={() => onChange(enabled ? null : periodKind==='day'||periodKind==='week'?{offset_days:undefined,hour:17,minute:0}:{ offset: 0, day: undefined, hour: 17, minute: 0 })}>{enabled ? 'Đang áp dụng' : required?'Cần cấu hình':'Không áp dụng'}</Button>}
     </div>
     {enabled && <div className="space-y-3">
@@ -125,7 +125,7 @@ function MilestoneCard({ meta, kind, periodKind, rule, onChange,required=false }
   </section>;
 }
 
-function SchedulePreview({ kind, rule }: { kind: string; rule: BizDeadlineRule }) {
+function SchedulePreview({ kind, rule, dueOnly=false }: { kind: string; rule: BizDeadlineRule; dueOnly?: boolean }) {
   const periods = upcomingPeriods(kind);
   const label = kind.startsWith('plan') ? 'Kế hoạch' : kind.startsWith('report') ? 'Báo cáo' : 'Mục tiêu KR';
   const pk: PeriodKind = kind.endsWith('day')?'day':kind.endsWith('week')?'week':kind.endsWith('month') ? 'month' : kind.endsWith('quarter') ? 'quarter' : 'year';
@@ -137,9 +137,9 @@ function SchedulePreview({ kind, rule }: { kind: string; rule: BizDeadlineRule }
         const special = !!rule.exceptions?.[`${year}-${String(period).padStart(2, '0')}`];
         return <div key={`${year}-${period}`} className="border rounded-lg bg-card p-3 space-y-1 text-sm">
           <p className="font-medium">{label} {periodLabel(pk, year, period)} {special && <Badge variant="outline" className="text-warning border-warning/40 ml-1">Lịch đặc biệt</Badge>}</p>
-          <p>Mở nộp: <strong>{m.open?fmtVN(m.open):'Chưa cấu hình'}</strong></p>
+          {!dueOnly&&<p>Mở nộp: <strong>{m.open?fmtVN(m.open):'Chưa cấu hình'}</strong></p>}
           <p>Hạn cuối: <strong>{m.due?fmtVN(m.due):'Chưa cấu hình'}</strong></p>
-          <p>Đóng nộp bù: <strong>{m.late_close?fmtVN(m.late_close):'Chưa cấu hình'}</strong></p>
+          {!dueOnly&&<p>Đóng nộp bù: <strong>{m.late_close?fmtVN(m.late_close):'Chưa cấu hình'}</strong></p>}
           {kind.startsWith('report_')&&reportDeadlineError(pk as 'day'|'week'|'month'|'quarter',rule,`${year}-01-04`)&&<p role="alert" className="text-warning">Cần hoàn tất ba mốc trước khi áp dụng.</p>}
           {kind==='report_week'&&shortReportWindow('week',rule,`${year}-01-04`)&&<p className="text-warning">Khoảng nộp dưới 24 giờ — hãy kiểm tra trước khi lưu.</p>}
         </div>;
@@ -148,7 +148,7 @@ function SchedulePreview({ kind, rule }: { kind: string; rule: BizDeadlineRule }
   </section>;
 }
 
-function ExceptionEditor({ values, onChange,daily=false }: { daily?:boolean;values: Record<string, BizDeadlineException | string>; onChange: (v: Record<string, BizDeadlineException | string>) => void }) {
+function ExceptionEditor({ values, onChange,daily=false,dueOnly=false }: { dueOnly?:boolean;daily?:boolean;values: Record<string, BizDeadlineException | string>; onChange: (v: Record<string, BizDeadlineException | string>) => void }) {
   const [period, setPeriod] = useState('');
   const [open, setOpen] = useState('');
   const [due, setDue] = useState('');
@@ -169,15 +169,15 @@ function ExceptionEditor({ values, onChange,daily=false }: { daily?:boolean;valu
       const ex: BizDeadlineException = typeof v === 'string' ? { due: v } : v;
       return <div key={p} className="flex flex-wrap items-center gap-2 text-sm border-t pt-2">
         <Badge variant="outline" className="text-warning border-warning/40">Lịch đặc biệt</Badge><strong>{p}</strong>
-        <span className="text-muted-foreground">Mở: {fmtVN(ex.open)} · Hạn cuối: {fmtVN(ex.due)} · Đóng bù: {fmtVN(ex.late_close)}</span>
+        <span className="text-muted-foreground">{dueOnly?`Hạn cuối: ${fmtVN(ex.due)}`:<>Mở: {fmtVN(ex.open)} · Hạn cuối: {fmtVN(ex.due)} · Đóng bù: {fmtVN(ex.late_close)}</>}</span>
         <Button variant="ghost" size="sm" aria-label={`Bỏ ngoại lệ ${p}`} onClick={() => { const next = { ...values }; delete next[p]; onChange(next); }}>Bỏ</Button>
       </div>;
     })}
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
       <Input aria-label="Kỳ ngoại lệ" type={daily?'date':'month'} value={period} onChange={(e) => setPeriod(e.target.value)} />
-      <div className="space-y-1"><Label className="text-xs">Mở nộp</Label><Input aria-label="Mở nộp ngoại lệ" type="datetime-local" value={open} onChange={(e) => setOpen(e.target.value)} /></div>
+      {!dueOnly&&<div className="space-y-1"><Label className="text-xs">Mở nộp</Label><Input aria-label="Mở nộp ngoại lệ" type="datetime-local" value={open} onChange={(e) => setOpen(e.target.value)} /></div>}
       <div className="space-y-1"><Label className="text-xs">Hạn cuối</Label><Input aria-label="Hạn cuối ngoại lệ" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></div>
-      <div className="space-y-1"><Label className="text-xs">Đóng nộp bù</Label><Input aria-label="Đóng nộp bù ngoại lệ" type="datetime-local" value={close} onChange={(e) => setClose(e.target.value)} /></div>
+      {!dueOnly&&<div className="space-y-1"><Label className="text-xs">Đóng nộp bù</Label><Input aria-label="Đóng nộp bù ngoại lệ" type="datetime-local" value={close} onChange={(e) => setClose(e.target.value)} /></div>}
       <div className="flex items-end"><Button variant="outline" size="sm" disabled={!valid} onClick={add}>Thêm ngoại lệ</Button></div>
     </div>
   </details>;
