@@ -40,6 +40,7 @@ export const navigationGroups: NavGroup[] = [
     { to: "/showroom/shifts", label: "Lịch trực Showroom", icon: CalendarDays, anyPerm: ["showroom.shift.view","showroom.shift.view_all"] },
   ] },
   { label: "Marketing", icon: Megaphone, items: [
+    { to: "/marketing/3k", label: "3K Marketing", icon: ClipboardCheck },
 { to: "/brands", label: "Thương Hiệu", icon: Building2, perm: "brand.view" },
 { to: "/websites", label: "Dự Án Web", icon: Globe, perm: "web.view" },
       { to: "/web-contents", label: "Tất cả Content Web", icon: FileText, perm: "web.view" },
@@ -88,7 +89,7 @@ export const navigationGroups: NavGroup[] = [
     { to: "/ai-knowledge", label: "Kho kiến thức AI", icon: BookOpenText, adminOnly: true },
   ] },
 ];
-export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; isKpiAdmin: boolean; isKpiManager: boolean; kpiEnabled: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean };
+export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; isKpiAdmin: boolean; isKpiManager: boolean; kpiEnabled: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean; marketingK3Eligible?: boolean };
 export function visibleNavigation(access: NavigationAccess): NavGroup[] {
   const { can, isSuperAdmin, isKpiAdmin } = access;
   // The cross-module approval aggregation may be slow/unavailable; capability to
@@ -103,6 +104,7 @@ export function visibleNavigation(access: NavigationAccess): NavGroup[] {
     const items = group.items.filter(it => !it.comingSoon &&
       (!['/orders','/design/reports'].includes(it.to) || !!access.designTeam) &&
       (it.to !== '/approvals' || canOpenApprovalCenter) &&
+      (it.to !== '/marketing/3k' || access.marketingK3Eligible === true) &&
       (!it.to.startsWith('/design/') || !['/design/photo','/design/marketing','/design/mockups'].includes(it.to) ||
         (!['photo','marketing_design','order_mockup'].some(f=>can(`order.${f}.view`) || can(`order.${f}.create`)) || ['view','create'].some(action=>can(`order.${it.to==='/design/photo'?'photo':it.to==='/design/marketing'?'marketing_design':'order_mockup'}.${action}`)))) &&
       (!it.perm || can(it.perm)) &&

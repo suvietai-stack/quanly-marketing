@@ -144,8 +144,20 @@ describe('Presentation-only navigation', () => {
     expect(paths(access())).not.toContain('/k3-center');
     expect(paths(access(['k3hub.biz']))).not.toContain('/k3-center');
     expect(paths(access(['k3hub.ops']))).not.toContain('/showroom/3k');
-    expect(navigationGroups.find(g => g.label === 'Marketing')?.items.some(it =>
-      it.to.includes('/3k') || it.to.includes('k3-center'))).toBe(false);
+    expect(navigationGroups.find(g => g.label === 'Marketing')?.items.filter(it => it.to === '/marketing/3k')).toHaveLength(1);
+    expect(paths(access(['k3.use']))).not.toContain('/marketing/3k');
+    expect(paths(access(['k3.use'], { marketingK3Eligible: true }))).toContain('/marketing/3k');
+    expect(paths(access([], { marketingK3Eligible: true }))).toContain('/marketing/3k');
+    expect(activeNavigationPath(navigationGroups, '/marketing/3k')).toBe('/marketing/3k');
+    expect(mobilePage(navigationGroups, '/marketing/3k').area).toBe('Marketing');
+  });
+  it('keeps the Marketing 3K shortcut policy-gated, searchable and pinnable', () => {
+    const off = visibleNavigation(access(['k3.use']));
+    const on = visibleNavigation(access(['k3.use'], { marketingK3Eligible: true }));
+    expect(allowedPins(['/marketing/3k'], off)).toEqual([]);
+    expect(allowedPins(['/marketing/3k'], on)).toEqual(['/marketing/3k']);
+    expect(searchLauncher(on, '3K Marketing').map(i => i.to)).toContain('/marketing/3k');
+    expect(paths(access(['k3.use'], { marketingK3Eligible: false }))).not.toContain('/marketing/3k');
   });
   it('shows the Approval Center entry only when the user has approval capability', () => {
     expect(paths(access())).not.toContain('/approvals');

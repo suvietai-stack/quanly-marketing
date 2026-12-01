@@ -73,7 +73,9 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
     : tab === 'mine' && !canPersonal && canReport ? 'report'
     : tab === 'report' && !canReport ? 'mine' : tab;
   const hasArea = (central ? canReport : (canPersonal || canReport)) &&
-    (!restrictToArea || can('k3hub.biz') || can('k3hub.use'));
+    (!restrictToArea || can('k3hub.biz') || can('k3hub.use') ||
+      (initialUnit === 'b5e00000-0000-4000-8000-000000000001' &&
+        (can('k3.use') || can('k3hub.center'))));
   const pending = access.isPending || (restrictToArea && chart.isPending);
   const error = access.error ?? (restrictToArea ? chart.error : null);
 
