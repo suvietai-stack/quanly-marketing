@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { FileText, ExternalLink, RefreshCw, Send, Pencil, RotateCcw } from 'lucide-react';
+import { FileText, ExternalLink, RefreshCw, Send, Pencil, RotateCcw, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '@/lib/auth';
 import { googleDocsOk, periodLabel } from '@/lib/biz/documents';
 import { bizMilestonesQuery } from '@/lib/biz/queries';
+import { BizDeadlineEditor } from '@/components/biz/BizDeadlineEditor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,6 +39,17 @@ function PlanStatus({ status }: { status: CenterPlanRow['status'] }) {
 
 const planTime = (v: string | null) => (v ? new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa quy định');
 
+/** Plans have only a deadline (owner decision 2026-12-01): on time vs late is
+ * judged by the first submission against the configured due milestone. */
+function Timeliness({ submitted, due }: { submitted: string | null; due: string | null | undefined }) {
+  if (!due) return null;
+  const dueAt = Date.parse(due);
+  if (submitted) return Date.parse(submitted) <= dueAt
+    ? <Badge variant="outline" className="border-success/60 text-success">Nộp đúng hạn</Badge>
+    : <Badge variant="destructive">Nộp quá hạn</Badge>;
+  return Date.now() > dueAt ? <Badge variant="destructive">Chưa nộp · Quá hạn</Badge> : null;
+}
+
 export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const uid = useAuth(s => s.currentUserId) ?? '';
   const {isSuperAdmin} = useCurrentUser();
@@ -51,6 +63,7 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const [reviewTarget, setReviewTarget] = useState<CenterPlanRow | null>(null);
   const [reviewComment, setReviewComment] = useState('');
   const [lateOpen, setLateOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lateReason, setLateReason] = useState('');
   const qc = useQueryClient();
 
@@ -65,7 +78,7 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const others = rows.filter(r => r.user_id !== uid);
   const maxPeriod = kind === 'month' ? 12 : kind === 'quarter' ? 4 : 1;
   const canEdit = !!mine && ['missing', 'draft', 'changes'].includes(mine.status);
-  const canSubmit = canEdit && (mine?.first_submitted_at != null || phase === 'open' || phase === 'none' || (phase === 'overdue' && mine?.late_status === 'approved'));
+  const canSubmit = canEdit;
   const refresh = () => qc.invalidateQueries({ queryKey: ['center-plans', uid, area] });
 
   const save = useMutation({
@@ -149,6 +162,7 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
           <SelectItem key={i + 1} value={String(i + 1)}>{kind === 'month' ? 'Tháng' : 'Quý'} {i + 1}</SelectItem>)}</SelectContent>
       </Select>}
       <Button variant="ghost" size="icon" aria-label="Làm mới" onClick={() => void query.refetch()}><RefreshCw className="h-4 w-4" /></Button>
+      {isSuperAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings className="mr-2 h-4 w-4" />Cài đặt hạn nộp</Button>}
     </div>
 
     {query.isPending && <p role="status">Đang tải kế hoạch…</p>}
@@ -167,19 +181,14 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
         </div>
         {!mine && !isSuperAdmin && <p role="alert" className="text-sm text-muted-foreground">Không tìm thấy vị trí nộp kế hoạch đang hiệu lực. Kiểm tra Cơ cấu tổ chức.</p>}
         {!mine && isSuperAdmin && <p className="text-sm text-muted-foreground">Quản trị tổng: đang xem đầy đủ nhân sự và kế hoạch của hệ này.</p>}
-        {milestones.data && <p className="text-xs text-muted-foreground">Mở nộp: {planTime(milestones.data.open)} · Hạn cuối: {planTime(milestones.data.due)} · Đóng nộp bù: {planTime(milestones.data.late_close)} (giờ Việt Nam)</p>}
+        {milestones.data && <p className="text-sm text-muted-foreground">Hạn cuối nộp: <strong className="text-foreground">{planTime(milestones.data.due)}</strong> (giờ Việt Nam)</p>}
         {milestones.error && <p role="alert" className="text-xs text-destructive">Chưa tải được lịch nộp. <Button type="button" size="sm" variant="outline" onClick={() => void milestones.refetch()}>Thử lại</Button></p>}
-        {phase === 'not_open' && <p className="text-xs text-muted-foreground">Kỳ nộp chưa mở. Có thể lưu nháp trước.</p>}
-        {phase === 'closed' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Kỳ nộp đã đóng. Không thể nộp lần đầu.</p>}
-        {phase === 'overdue' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Đã quá hạn nộp trực tiếp. Cần quản lý duyệt nộp bù.</p>}
-        {mine?.late_status === 'pending' && <p className="text-xs text-muted-foreground">Đang chờ quản lý duyệt nộp bù.</p>}
-        {mine?.late_status === 'approved' && <p className="text-xs text-success">Đã được duyệt nộp bù; có thể nộp trước khi đóng kỳ.</p>}
+        {mine && <div><Timeliness submitted={mine.first_submitted_at} due={milestones.data?.due} /></div>}
+        {mine && !mine.first_submitted_at && milestones.data?.due && Date.now() > Date.parse(milestones.data.due) && <p className="text-xs text-destructive">Đã quá hạn. Vẫn nộp được, kế hoạch sẽ được ghi nhận Nộp quá hạn.</p>}
         {mine?.review_comment && mine.status === 'changes' && <p className="text-sm text-destructive">Yêu cầu chỉnh sửa: {mine.review_comment}</p>}
         {mine?.last_submitted_at && <p className="text-xs text-muted-foreground">Gửi gần nhất: {new Date(mine.last_submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
         <div className="flex flex-wrap gap-2">
           {canEdit && <Button onClick={openEditor}><Pencil className="mr-2 h-4 w-4" />{mine?.status === 'changes' ? 'Sửa và nộp lại' : mine?.status === 'draft' ? 'Tiếp tục kế hoạch' : 'Tạo kế hoạch'}</Button>}
-          {canEdit && !mine?.first_submitted_at && phase === 'overdue' && (!mine?.late_status || mine.late_status === 'rejected') &&
-            <Button variant="outline" onClick={() => setLateOpen(true)}>Xin nộp bù</Button>}
           {mine?.url && googleDocsOk(mine.url) && <Button variant="outline" asChild><a href={mine.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Mở Google Docs</a></Button>}
         </div>
         <p className="text-xs text-muted-foreground">Kế hoạch nộp bằng Google Docs. Sau khi nộp, chỉ chỉnh sửa được nếu quản lý yêu cầu.</p>
@@ -187,18 +196,14 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
 
       {others.length > 0 && <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">Kế hoạch thuộc phạm vi quản lý</h2>
-          <Badge variant="outline">{others.filter(r => r.first_submitted_at).length}/{others.length} đã nộp</Badge></div>
+          <div className="flex flex-wrap gap-1"><Badge variant="outline">{others.filter(r => r.first_submitted_at).length}/{others.length} đã nộp</Badge>
+          {milestones.data?.due && <Badge variant="outline">{others.filter(r => r.first_submitted_at && Date.parse(r.first_submitted_at) > Date.parse(milestones.data!.due!)).length} nộp quá hạn</Badge>}</div></div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {others.map(row => <div key={row.user_id} className="rounded-xl border bg-card p-4 space-y-3">
-            <div className="flex flex-wrap justify-between gap-2"><div className="min-w-0"><p className="font-medium break-words">{row.employee_name}</p><p className="text-xs text-muted-foreground">{row.unit_name}</p></div><PlanStatus status={row.status} /></div>
-            {row.late_status === 'pending' && <p className="text-xs text-warning">Xin nộp bù: {row.late_reason}</p>}
+            <div className="flex flex-wrap justify-between gap-2"><div className="min-w-0"><p className="font-medium break-words">{row.employee_name}</p><p className="text-xs text-muted-foreground">{row.unit_name}</p></div><div className="flex flex-wrap gap-1"><PlanStatus status={row.status} /><Timeliness submitted={row.first_submitted_at} due={milestones.data?.due} /></div></div>
             {row.last_submitted_at && <p className="text-xs text-muted-foreground">Nộp: {new Date(row.last_submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
             <div className="flex flex-wrap gap-2">
               {row.url && googleDocsOk(row.url) && <Button variant="outline" size="sm" asChild><a href={row.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Xem kế hoạch</a></Button>}
-              {row.can_review && row.late_request_id && row.late_status === 'pending' && <Button size="sm" variant="outline" disabled={lateReview.isPending}
-                onClick={() => lateReview.mutate({id:row.late_request_id!,approve:true})}>Duyệt nộp bù</Button>}
-              {row.can_review && row.late_request_id && row.late_status === 'pending' && <Button size="sm" variant="outline" disabled={lateReview.isPending}
-                onClick={() => lateReview.mutate({id:row.late_request_id!,approve:false})}>Từ chối nộp bù</Button>}
               {row.can_review && row.id && ['submitted','resubmitted'].includes(row.status) &&
                 <Button variant="outline" size="sm" onClick={() => { setReviewTarget(row); setReviewComment(''); }}><RotateCcw className="mr-2 h-4 w-4" />Yêu cầu sửa</Button>}
             </div>
@@ -222,6 +227,13 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
             <Button disabled={save.isPending || !canSubmit || !googleDocsOk(url)} onClick={() => save.mutate({ submit: true })}><Send className="mr-2 h-4 w-4" />{mine?.status === 'changes' ? 'Nộp lại' : 'Nộp kế hoạch'}</Button>
           </div>
         </div>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={settingsOpen} onOpenChange={v => { setSettingsOpen(v); if (!v) void milestones.refetch(); }}>
+      <DialogContent className="max-w-4xl max-h-[90dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Cài đặt hạn nộp kế hoạch</DialogTitle>
+          <DialogDescription>Áp dụng chung cho Kinh doanh B2B, Phân Phối và Showroom. Nộp sau hạn vẫn được, hệ thống ghi nhận Nộp quá hạn.</DialogDescription></DialogHeader>
+        <BizDeadlineEditor planOnly />
       </DialogContent>
     </Dialog>
     <Dialog open={lateOpen} onOpenChange={v => { if (!late.isPending) setLateOpen(v); }}>
