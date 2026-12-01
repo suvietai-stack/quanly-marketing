@@ -24,7 +24,7 @@ export function SourceLink({ t, id, websiteId, socialId, children }: { t: string
   if (t === "social_post" && socialId) return <Link to="/social/$id" params={{ id: socialId }} className="text-primary hover:underline">{children}</Link>;
   if (t === "keyword" && websiteId) return <Link to="/websites/$id" params={{ id: websiteId }} className="text-primary hover:underline">{children}</Link>;
   if (t === "map_post") return <Link to="/local" className="text-primary hover:underline">{children}</Link>;
-  if (t === "task") return <Link to="/tasks" className="text-primary hover:underline">{children}</Link>;
+  if (t === "task") return <span>{children}</span>;
   if (t === "video") return <Link to="/videos" className="text-primary hover:underline">{children}</Link>;
   if (t === "design_order") return <Link to="/orders" className="text-primary hover:underline">{children}</Link>;
   return <Link to="/web-contents" className="text-primary hover:underline">{children}</Link>;
