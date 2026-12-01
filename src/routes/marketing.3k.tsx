@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { K3CommonWorkspace } from '@/components/k3Hub/K3CommonWorkspace';
 
+// @ts-ignore Route types are generated at build time; some CI jobs typecheck first.
 export const Route = createFileRoute('/marketing/3k')({
   head: () => ({ meta: [
     { title: '3K Marketing — Base Sứ Việt' },
