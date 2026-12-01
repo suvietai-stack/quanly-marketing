@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 type ErrorPayload = { kind?: string; route?: string; error_code?: string; message?: string };
 const generic = (v: unknown, limit: number) =>
-  typeof v === "string" ? v.replace(/[\\r\\n\\t]/g, " ").slice(0, limit) : "";
+  typeof v === "string" ? v.replace(/\s+/g, " ").slice(0, limit) : "";
 const safeCode = (v: unknown) => generic(v, 80).replace(/[^a-zA-Z0-9_.:-]/g, "") || "unknown";
 
 export const Route = createFileRoute("/api/public/guardian/report")({
@@ -30,15 +30,17 @@ export const Route = createFileRoute("/api/public/guardian/report")({
         if (error || !data.user) return Response.json({ ok: false }, { status: 401 });
         const db = supabaseAdmin as any;
         const { data: existing, error: lookupError } = await db.from("base_guardian_errors")
-          .select("id, occurrences, last_seen").eq("fingerprint", fingerprint).maybeSingle();
+          .select("id, occurrences, last_seen, status").eq("fingerprint", fingerprint).maybeSingle();
         if (lookupError) throw lookupError;
         let newRecord: any = null;
         if (existing) {
           // Up to one increment per minute for a signature. Avoid notification storms.
           if (Date.now() - new Date(existing.last_seen).getTime() >= 60_000) {
-            const { error: updateError } = await db.from("base_guardian_errors")
-              .update({ occurrences: existing.occurrences + 1, last_seen: new Date().toISOString() })
-              .eq("id", existing.id);
+            const { data: updated, error: updateError } = await db.from("base_guardian_errors")
+              .update({ occurrences: existing.occurrences + 1, last_seen: new Date().toISOString(),
+                ...(existing.status === "resolved" ? { status: "new", analysis: null } : {}) })
+              .eq("id", existing.id).select("id,route,error_code,kind,status,severity,occurrences").maybeSingle();
+            if (existing.status === "resolved") newRecord = updated;
             if (updateError) throw updateError;
           }
         } else {
