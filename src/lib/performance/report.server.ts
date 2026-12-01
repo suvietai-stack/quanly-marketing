@@ -4,7 +4,6 @@ import {readAllPages} from '@/lib/storeRead';
 import {rangeOf,vnToday} from '@/lib/kpi/timeframe';
 import {summarize,ownItem,ownerFilter,uniqueActorNames,stateFor,instant,type Period,type ModuleResult,type Extra,type Report} from './logic';
 const sources:{key:string;label:string;table:string;href:string;perms:string[];owners:[string,string][];due:string[];completed:string[]}[]=[
- {key:'tasks',label:'Task',table:'tasks',href:'/tasks',perms:['task.view','task.view_mine','task.view_all','task.view_created_by_me'],owners:[['assigneeId','assignee']],due:['deadline'],completed:['completedAt']},
  {key:'web',label:'Content Web',table:'web_contents',href:'/web-contents',perms:['web.content_view'],owners:[['writerId','writer']],due:['deadline','outlineDeadline'],completed:['completedAt']},
  {key:'social',label:'Social',table:'social_posts',href:'/social',perms:['social.post_view'],owners:[['writerId','writer'],['designerId','designer']],due:['scheduledDate'],completed:['publishedDate']},
  {key:'video',label:'Video',table:'videos',href:'/videos',perms:['video.view'],owners:[['ownerId','owner']],due:['deadline','scriptDeadline'],completed:['completedAt']},
