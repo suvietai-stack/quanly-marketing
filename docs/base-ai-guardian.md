@@ -34,3 +34,11 @@ Tham khảo:
 - Tái sử dụng service OpenAI của Base (chưa xác minh được endpoint thực tế từ repository).
 - Bổ sung tự động tạo nhánh, bản vá, PR và kiểm thử hồi quy; chỉ cho phép tự triển khai sau khi kiểm chứng.
 - Tích hợp báo cáo trong giao diện Admin; delivery log và retry; hỗ trợ ZBS template đã duyệt cho cảnh báo chủ động.
+
+## Cảnh báo từng lỗi ngay khi phát hiện (qua GitHub Issues)
+- Workflow `.github/workflows/base-ai-guardian-alert.yml` kích hoạt khi Issue có nhãn `base-bug` được mở/gắn nhãn, mở lại hoặc đóng.
+- Mỗi lỗi gửi **một thông báo độc lập** đến Admin qua Zalo OA, gồm mã Issue, tiêu đề, mức độ, trạng thái và liên kết chi tiết.
+- Sau khi phân tích, chu kỳ 30 phút gửi một cập nhật riêng của lỗi đó: `Đã phân tích, chưa fix`. Báo cáo tổng hợp vẫn gửi riêng.
+- Trạng thái Issue đóng **không** được coi là đã fix thành công nếu chưa có kiểm thử xác nhận.
+- Mới triển khai trên nhánh PR. Chưa nhận sự kiện lỗi trực tiếp từ ứng dụng Base; việc bắt lỗi thời gian thực tại trình duyệt/API cần kết nối hệ thống telemetry với luồng ghi nhận Issue.
+- Tin Zalo OA bị ràng buộc điều kiện nhận tin và cấu hình OA; không thể bảo đảm gửi được đến Admin khi chưa có token, UID, điều kiện hợp lệ và thử nghiệm thực tế.
