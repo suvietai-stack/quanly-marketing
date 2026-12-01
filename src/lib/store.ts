@@ -1206,7 +1206,7 @@ const TABLE_FOR: Record<Exclude<CollectionKey, "people">, string> = {
 
 // Task To-do List was removed (owner decision 2026-12-01): never read the tasks table;
 // `tasks` stays an always-empty collection so KPI/dashboard code keeps compiling.
-const COLLECTION_KEYS = (Object.keys(TABLE_FOR) as Exclude<CollectionKey, "people">[]).filter((k) => k !== "tasks");
+const COLLECTION_KEYS: Exclude<CollectionKey, "people">[] = (Object.keys(TABLE_FOR) as Exclude<CollectionKey, "people">[]).filter((k) => k !== "tasks");
 
 const emptyCollections = (): { [K in CollectionKey]: Collections[K][] } => ({
   brands: [], websites: [], socials: [], places: [], tasks: [],
