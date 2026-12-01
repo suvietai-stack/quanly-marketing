@@ -20,9 +20,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 const PersonalPerformance = lazy(() => import("@/components/performance/PersonalPerformance"));
-import { isKpiV2Enabled } from "@/lib/kpi/service";
 import { getPublicBranding } from "@/lib/branding.functions";
-import { PersonalKpi, StaffTable, ChannelProgress, PeriodSelect, useKpiView, useChannelProgress, periodKeysOf, currentKey } from "@/components/kpi/PersonalKpi";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { area?: string; view?: 'dashboard' } => ({
@@ -333,13 +331,7 @@ function ClickStat({ label, value, icon: Icon, tone, hint, onClick }: { label: s
 function ManagerSummary() {
   const s = useStore();
   const my = useMyWork();
-  const { db } = useKpiView();
-  const [pk, setPk] = useState("");
-  const [brandId, setBrandId] = useState("");
   const [sheet, setSheet] = useState<null | "review" | "overdue">(null);
-  const keys = db ? periodKeysOf(db) : [];
-  const key = pk || currentKey(keys);
-  const progress = useChannelProgress(key, brandId);
   const brandName = (id?: string) => s.brands.find((b) => b.id === id)?.name;
 
   const overdueAll = useMemo(() => {
@@ -352,30 +344,13 @@ function ManagerSummary() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s]);
 
-  const withData = progress?.rows.filter((r) => r.tone !== "none") ?? [];
-  const atRisk = withData.filter((r) => r.tone === "warn" || r.tone === "bad");
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap gap-2">
-        {keys.length > 0 && <PeriodSelect keys={keys} value={key} onChange={setPk} />}
-        <select aria-label="Lọc theo thương hiệu" className="min-h-11 max-w-full rounded-xl border border-input bg-background px-3 text-sm" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-          <option value="">Tất cả thương hiệu</option>
-          {s.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-      </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-3">
-        <ClickStat label="Chỉ tiêu có nguy cơ chậm" icon={Clock} tone="warn"
-          value={withData.length ? atRisk.length : <span className="text-base font-medium text-muted-foreground">Chưa đủ dữ liệu</span>}
-          hint={withData.length ? `Trên ${withData.length} chỉ tiêu đo được, so với thời gian đã trôi qua` : undefined}
-          onClick={() => document.getElementById("channel-progress")?.scrollIntoView({ behavior: "smooth" })} />
         <ClickStat label="Công việc chờ tôi duyệt" value={my.toReview.length} icon={ClipboardCheck} tone="info" onClick={() => setSheet("review")} />
-        <div className="col-span-2 sm:col-span-1"><ClickStat label="Công việc quá hạn" value={overdueAll.length} icon={AlertTriangle} tone="danger" onClick={() => setSheet("overdue")} /></div>
+        <ClickStat label="Công việc quá hạn" value={overdueAll.length} icon={AlertTriangle} tone="danger" onClick={() => setSheet("overdue")} />
       </div>
-      <section id="channel-progress">
-        <SectionTitle>Tiến độ triển khai theo thương hiệu và kênh</SectionTitle>
-        <ChannelProgress periodKey={key} brandId={brandId} />
-      </section>
       <Sheet open={!!sheet} onOpenChange={(v) => !v && setSheet(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>

@@ -1,5 +1,4 @@
 import { useBranding, BrandMark } from "@/lib/branding";
-import { isKpiV2Enabled } from "@/lib/kpi/service";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   LogOut, User as UserIcon, PanelLeftClose, PanelLeftOpen, ClipboardCheck,
@@ -111,8 +110,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const logout = useAuth((s) => s.logout);
   const brand = useBranding();
   const pendingCount = useAuth((s) => s.users.filter((u) => u.status === "Chờ duyệt").length);
-  const isKpiAdmin = isSuperAdmin || user?.roleId === "role-admin";
-  const isKpiManager = isKpiAdmin || ["kpi.view_all", "kpi.goal_create", "kpi.kr_assign", "kpi.kr_adjust", "kpi.period_manage"].some((k) => can(k));
   const canApprove = isSuperAdmin || can("settings.account_approve");
   const designTeamQuery=useQuery({queryKey:['design-team-access',user?.id],enabled:!!user?.id,
     queryFn:async()=>{const {data,error}=await (supabase as any).rpc('design_team_access');if(error)throw error;return !!data;},staleTime:60000,retry:1});
@@ -150,8 +147,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   const visibleGroups = visibleNavigation({ can, isSuperAdmin, marketingK3Eligible: marketingK3Access.data === true,
-    centerPlanAreas: centerPlanAccess.data ?? undefined, designTeam:isSuperAdmin || !!designTeamQuery.data, isKpiAdmin, isKpiManager,
-    kpiEnabled: isKpiV2Enabled(), hasAssignedApprovals: !!approvals.data?.has_assigned,
+    centerPlanAreas: centerPlanAccess.data ?? undefined, designTeam:isSuperAdmin || !!designTeamQuery.data,
+    hasAssignedApprovals: !!approvals.data?.has_assigned,
     canApprove, pendingCount, approvalsEligible });
 
   const onLogout = () => { logout(); navigate({ to: "/login" }); };

@@ -23,7 +23,6 @@ export function discoverBaseFeatures(
       if(!superAdmin){
         if(item.perm&&!allowed.has(item.perm))continue;
         if(item.anyPerm&&!item.anyPerm.some(p=>allowed.has(p)))continue;
-        if(item.kpi&&!item.anyPerm?.some(p=>allowed.has(p)))continue;
         if(item.to==='/approvals' && ![...allowed].some(x=>/^(approval|fr\.|finance\.)/.test(x)))continue;
       }
       if(seen.has(item.to))continue;

@@ -4,7 +4,7 @@ import { navigationGroups, visibleNavigation, activeNavigationPath, type Navigat
 import { allowedPins, searchLauncher } from './launcher';
 import { mobilePage } from './mobileShell';
 
-const access = (permissions: string[] = [], extra: Partial<NavigationAccess> = {}): NavigationAccess => ({ can: p => permissions.includes(p), isSuperAdmin: false, isKpiAdmin: false, isKpiManager: false, kpiEnabled: true, hasAssignedApprovals: false, canApprove: false, pendingCount: 0, ...extra });
+const access = (permissions: string[] = [], extra: Partial<NavigationAccess> = {}): NavigationAccess => ({ can: p => permissions.includes(p), isSuperAdmin: false, hasAssignedApprovals: false, canApprove: false, pendingCount: 0, ...extra });
 const paths = (a: NavigationAccess) => visibleNavigation(a).flatMap(g => g.items).filter(i => !i.comingSoon).map(i => i.to);
 describe('Presentation-only navigation', () => {
   it('keeps Distribution separate with authorized pins, search and deep links', () => {
@@ -18,10 +18,11 @@ describe('Presentation-only navigation', () => {
     expect(activeNavigationPath(groups, '/distribution/3k')).toBe('/distribution/3k');
     expect(paths(access(['k3hub.ops']))).not.toContain('/distribution/3k');
   });
-  it.each(['/settings/kpi-v2', '/reports-v2'])('places KPI %s only in Marketing with its original destination', path => {
-    expect(navigationGroups.filter(g => g.items.some(i => i.to === path)).map(g => g.label)).toEqual(['Marketing']);
-    expect(navigationGroups.flatMap(g => g.items).filter(i => i.to === path)).toHaveLength(1);
-    expect(mobilePage(navigationGroups, path).area).toBe('Marketing');
+  it('has no legacy Marketing KPI routes or navigation', () => {
+    expect(navigationGroups.flatMap(g=>g.items).some(i =>
+      ['/settings/kpi-v2','/reports-v2','/goals-v2','/overview-v2'].includes(i.to))).toBe(false);
+    expect(paths(access(['kpi.view_own','kpi.report'], { isSuperAdmin: true })))
+      .not.toContain('/reports-v2');
   });
   it('only Design staff have the overview, ordinary staff see three work areas',()=>{
     const ordinary=paths(access(['order.view']));
@@ -32,12 +33,11 @@ describe('Presentation-only navigation', () => {
     expect(ordinary).not.toContain('/design/reports');
     expect(paths(access(['order.view'],{designTeam:true}))).toContain('/orders');
   });
-  it('keeps existing KPI pins and search valid in Marketing, and personal 3K in Operations', () => {
-    const groups = visibleNavigation(access(['kpi.view_own', 'kpi.report', 'k3.use', 'biz.goal_submit']));
-    expect(allowedPins(['/settings/kpi-v2', '/reports-v2'], groups)).toEqual(['/settings/kpi-v2', '/reports-v2']);
-    expect(searchLauncher(groups, 'Marketing KPI').map(i => i.to)).toEqual(['/settings/kpi-v2', '/reports-v2']);
-    expect(groups.find(g => g.label === 'Marketing')?.items.find(i => i.to === '/settings/kpi-v2')?.label).toBe('KPI của tôi');
-    expect(groups.find(g => g.label === 'Kinh doanh')?.items.map(i => i.to)).toEqual(['/biz/goals', '/biz/products']);
+  it('does not expose legacy KPI even with historical rights', () => {
+    const groups = visibleNavigation(access(['kpi.view_own','kpi.report','k3.use','biz.goal_submit']));
+    expect(allowedPins(['/settings/kpi-v2','/reports-v2'], groups)).toEqual([]);
+    expect(searchLauncher(groups, 'Marketing KPI').map(i => i.to)).toEqual([]);
+    expect(groups.find(g=>g.label==='Kinh doanh')?.items.map(i=>i.to)).toEqual(['/biz/goals','/biz/products']);
   });
   it('has one procurement supplier master, visible to eligible commercial roles only', () => {
     const entries=navigationGroups.flatMap(g=>g.items).filter(i=>i.to==='/procurement/suppliers');
@@ -78,11 +78,10 @@ describe('Presentation-only navigation', () => {
       }
     }
   });
-  it('keeps assigned approvals, KPI feature gating/admin and personal label', () => {
-    expect(paths(access([], { hasAssignedApprovals: true }))).toContain('/biz/approvals');
-    expect(paths(access([], { isKpiAdmin: true, kpiEnabled: false }))).not.toContain('/settings/kpi-v2');
-    expect(paths(access([], { isKpiAdmin: true }))).toContain('/settings/kpi-v2');
-    expect(visibleNavigation(access(['kpi.view_own'])).flatMap(g => g.items).find(i => i.to === '/settings/kpi-v2')?.label).toBe('KPI của tôi');
+  it('never restores removed KPI pages for admins or KPI flags', () => {
+    expect(paths(access([], {isSuperAdmin:true}))).not.toContain('/settings/kpi-v2');
+    expect(paths(access(['kpi.report'], {}))).not.toContain('/reports-v2');
+    expect(paths(access(['kpi.view_all'], {isSuperAdmin:true}))).not.toContain('/overview-v2');
   });
   it('preserves super admin business bypass without inventing grants', () => {
     expect(paths(access(['k3hub.use'], { isSuperAdmin: true }))).not.toContain('/biz/3k');
