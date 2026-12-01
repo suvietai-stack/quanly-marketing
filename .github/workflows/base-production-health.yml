@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: "5,35 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/base-production-health.yml"
+      - "src/routes/api/public/guardian/**"
+      - "src/components/guardian/**"
 permissions:
   contents: read
   issues: write
@@ -15,6 +21,8 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
+      - name: Verify healthchecker logic
+        run: python3 -m unittest discover -s scripts/guardian -p "test_healthcheck.py"
       - name: Check public web and protected endpoints
         id: smoke
         continue-on-error: true
