@@ -1174,7 +1174,6 @@ function DeptOverview() {
         <CardHeader><CardTitle className="text-base">Truy cập nhanh</CardTitle></CardHeader>
         <CardContent className="grid grid-cols-2 gap-2.5 p-3 pt-0 sm:grid-cols-4 sm:gap-3 sm:p-5 lg:grid-cols-7">
           {[
-            { to: "/tasks", icon: ListChecks, label: "Công việc", tone: "blue" },
             { to: "/brands", icon: Briefcase, label: "Thương hiệu", tone: "indigo" },
             { to: "/websites", icon: Globe, label: "Website", tone: "cyan" },
             { to: "/social", icon: Share2, label: "Social", tone: "pink" },
@@ -1222,9 +1221,6 @@ function DeptOverview() {
                   ))}
                 </div>
               )}
-              <Button variant="outline" size="sm" asChild className="w-full" onClick={() => setDrawerStaff(null)}>
-                <Link to="/tasks">Xem các việc liên quan <ArrowRight className="h-3.5 w-3.5" /></Link>
-              </Button>
             </div>
           )}
         </SheetContent>
