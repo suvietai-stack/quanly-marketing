@@ -4,7 +4,7 @@ import { navigationGroups, visibleNavigation, activeNavigationPath, type Navigat
 import { allowedPins, searchLauncher } from './launcher';
 import { mobilePage } from './mobileShell';
 
-const access = (permissions: string[] = [], extra: Partial<NavigationAccess> = {}): NavigationAccess => ({ can: p => permissions.includes(p), isSuperAdmin: false, isKpiAdmin: false, isKpiManager: false, kpiEnabled: true, hasAssignedApprovals: false, canApprove: false, pendingCount: 0, ...extra });
+const access = (permissions: string[] = [], extra: Partial<NavigationAccess> = {}): NavigationAccess => ({ can: p => permissions.includes(p), isSuperAdmin: false, hasAssignedApprovals: false, canApprove: false, pendingCount: 0, ...extra });
 const paths = (a: NavigationAccess) => visibleNavigation(a).flatMap(g => g.items).filter(i => !i.comingSoon).map(i => i.to);
 describe('Presentation-only navigation', () => {
   it('keeps Distribution separate with authorized pins, search and deep links', () => {
@@ -21,7 +21,7 @@ describe('Presentation-only navigation', () => {
   it('has no legacy Marketing KPI routes or navigation', () => {
     expect(navigationGroups.flatMap(g=>g.items).some(i =>
       ['/settings/kpi-v2','/reports-v2','/goals-v2','/overview-v2'].includes(i.to))).toBe(false);
-    expect(paths(access(['kpi.view_own','kpi.report'], { isKpiAdmin: true })))
+    expect(paths(access(['kpi.view_own','kpi.report'], { isSuperAdmin: true })))
       .not.toContain('/reports-v2');
   });
   it('only Design staff have the overview, ordinary staff see three work areas',()=>{
@@ -79,8 +79,8 @@ describe('Presentation-only navigation', () => {
     }
   });
   it('never restores removed KPI pages for admins or KPI flags', () => {
-    expect(paths(access([], {isKpiAdmin:true}))).not.toContain('/settings/kpi-v2');
-    expect(paths(access(['kpi.report'], {kpiEnabled:true}))).not.toContain('/reports-v2');
+    expect(paths(access([], {isSuperAdmin:true}))).not.toContain('/settings/kpi-v2');
+    expect(paths(access(['kpi.report'], {}))).not.toContain('/reports-v2');
     expect(paths(access(['kpi.view_all'], {isSuperAdmin:true}))).not.toContain('/overview-v2');
   });
   it('preserves super admin business bypass without inventing grants', () => {
