@@ -15,7 +15,6 @@ import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as AttendanceRouteImport } from './routes/attendance'
 import { Route as ChinhSachBaoMatRouteImport } from './routes/chinh-sach-bao-mat'
 import { Route as CommunityRouteImport } from './routes/community'
-import { Route as GoalsV2RouteImport } from './routes/goals-v2'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as K3CenterRouteImport } from './routes/k3-center'
 import { Route as LeaveRouteImport } from './routes/leave'
@@ -23,11 +22,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OkrsRouteImport } from './routes/okrs'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as OrganizationRouteImport } from './routes/organization'
-import { Route as OverviewV2RouteImport } from './routes/overview-v2'
 import { Route as PendingRouteImport } from './routes/pending'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
-import { Route as ReportsV2RouteImport } from './routes/reports-v2'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShowroomRouteImport } from './routes/showroom'
@@ -74,7 +71,6 @@ import { Route as SaoAdminRouteImport } from './routes/sao.admin'
 import { Route as SaoEarnRouteImport } from './routes/sao.earn'
 import { Route as SaoLeaderboardRouteImport } from './routes/sao.leaderboard'
 import { Route as SaoShopRouteImport } from './routes/sao.shop'
-import { Route as SettingsKpiV2RouteImport } from './routes/settings_.kpi-v2'
 import { Route as Showroom3kRouteImport } from './routes/showroom_.3k'
 import { Route as ShowroomPlansRouteImport } from './routes/showroom_.plans'
 import { Route as ShowroomShiftsRouteImport } from './routes/showroom_.shifts'
@@ -134,11 +130,6 @@ const CommunityRoute = CommunityRouteImport.update({
   path: '/community',
   getParentRoute: () => rootRouteImport,
 } as any)
-const GoalsV2Route = GoalsV2RouteImport.update({
-  id: '/goals-v2',
-  path: '/goals-v2',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
@@ -174,11 +165,6 @@ const OrganizationRoute = OrganizationRouteImport.update({
   path: '/organization',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OverviewV2Route = OverviewV2RouteImport.update({
-  id: '/overview-v2',
-  path: '/overview-v2',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PendingRoute = PendingRouteImport.update({
   id: '/pending',
   path: '/pending',
@@ -192,11 +178,6 @@ const ProfileRoute = ProfileRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReportsV2Route = ReportsV2RouteImport.update({
-  id: '/reports-v2',
-  path: '/reports-v2',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -429,11 +410,6 @@ const SaoShopRoute = SaoShopRouteImport.update({
   path: '/sao/shop',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsKpiV2Route = SettingsKpiV2RouteImport.update({
-  id: '/settings_/kpi-v2',
-  path: '/settings/kpi-v2',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const Showroom3kRoute = Showroom3kRouteImport.update({
   id: '/showroom_/3k',
   path: '/showroom/3k',
@@ -588,7 +564,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AttendanceRoute
   '/chinh-sach-bao-mat': typeof ChinhSachBaoMatRoute
   '/community': typeof CommunityRoute
-  '/goals-v2': typeof GoalsV2Route
+
   '/inbox': typeof InboxRoute
   '/k3-center': typeof K3CenterRoute
   '/leave': typeof LeaveRoute
@@ -596,11 +572,11 @@ export interface FileRoutesByFullPath {
   '/okrs': typeof OkrsRoute
   '/orders': typeof OrdersRoute
   '/organization': typeof OrganizationRoute
-  '/overview-v2': typeof OverviewV2Route
+
   '/pending': typeof PendingRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/reports-v2': typeof ReportsV2Route
+
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/showroom': typeof ShowroomRoute
@@ -641,7 +617,7 @@ export interface FileRoutesByFullPath {
   '/sao/earn': typeof SaoEarnRoute
   '/sao/leaderboard': typeof SaoLeaderboardRoute
   '/sao/shop': typeof SaoShopRoute
-  '/settings/kpi-v2': typeof SettingsKpiV2Route
+
   '/showroom/3k': typeof Showroom3kRoute
   '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
@@ -684,7 +660,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AttendanceRoute
   '/chinh-sach-bao-mat': typeof ChinhSachBaoMatRoute
   '/community': typeof CommunityRoute
-  '/goals-v2': typeof GoalsV2Route
+
   '/inbox': typeof InboxRoute
   '/k3-center': typeof K3CenterRoute
   '/leave': typeof LeaveRoute
@@ -692,11 +668,11 @@ export interface FileRoutesByTo {
   '/okrs': typeof OkrsRoute
   '/orders': typeof OrdersRoute
   '/organization': typeof OrganizationRoute
-  '/overview-v2': typeof OverviewV2Route
+
   '/pending': typeof PendingRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/reports-v2': typeof ReportsV2Route
+
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/showroom': typeof ShowroomRoute
@@ -737,7 +713,7 @@ export interface FileRoutesByTo {
   '/sao/earn': typeof SaoEarnRoute
   '/sao/leaderboard': typeof SaoLeaderboardRoute
   '/sao/shop': typeof SaoShopRoute
-  '/settings/kpi-v2': typeof SettingsKpiV2Route
+
   '/showroom/3k': typeof Showroom3kRoute
   '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
@@ -781,7 +757,7 @@ export interface FileRoutesById {
   '/attendance': typeof AttendanceRoute
   '/chinh-sach-bao-mat': typeof ChinhSachBaoMatRoute
   '/community': typeof CommunityRoute
-  '/goals-v2': typeof GoalsV2Route
+
   '/inbox': typeof InboxRoute
   '/k3-center': typeof K3CenterRoute
   '/leave': typeof LeaveRoute
@@ -789,11 +765,11 @@ export interface FileRoutesById {
   '/okrs': typeof OkrsRoute
   '/orders': typeof OrdersRoute
   '/organization': typeof OrganizationRoute
-  '/overview-v2': typeof OverviewV2Route
+
   '/pending': typeof PendingRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/reports-v2': typeof ReportsV2Route
+
   '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/showroom': typeof ShowroomRoute
@@ -834,7 +810,7 @@ export interface FileRoutesById {
   '/sao/earn': typeof SaoEarnRoute
   '/sao/leaderboard': typeof SaoLeaderboardRoute
   '/sao/shop': typeof SaoShopRoute
-  '/settings_/kpi-v2': typeof SettingsKpiV2Route
+
   '/showroom_/3k': typeof Showroom3kRoute
   '/showroom_/plans': typeof ShowroomPlansRoute
   '/showroom_/shifts': typeof ShowroomShiftsRoute
@@ -879,7 +855,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/chinh-sach-bao-mat'
     | '/community'
-    | '/goals-v2'
+
     | '/inbox'
     | '/k3-center'
     | '/leave'
@@ -887,11 +863,11 @@ export interface FileRouteTypes {
     | '/okrs'
     | '/orders'
     | '/organization'
-    | '/overview-v2'
+
     | '/pending'
     | '/profile'
     | '/register'
-    | '/reports-v2'
+
     | '/reset-password'
     | '/settings'
     | '/showroom'
@@ -932,7 +908,7 @@ export interface FileRouteTypes {
     | '/sao/earn'
     | '/sao/leaderboard'
     | '/sao/shop'
-    | '/settings/kpi-v2'
+
     | '/showroom/3k'
     | '/showroom/plans'
     | '/showroom/shifts'
@@ -975,7 +951,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/chinh-sach-bao-mat'
     | '/community'
-    | '/goals-v2'
+
     | '/inbox'
     | '/k3-center'
     | '/leave'
@@ -983,11 +959,11 @@ export interface FileRouteTypes {
     | '/okrs'
     | '/orders'
     | '/organization'
-    | '/overview-v2'
+
     | '/pending'
     | '/profile'
     | '/register'
-    | '/reports-v2'
+
     | '/reset-password'
     | '/settings'
     | '/showroom'
@@ -1028,7 +1004,7 @@ export interface FileRouteTypes {
     | '/sao/earn'
     | '/sao/leaderboard'
     | '/sao/shop'
-    | '/settings/kpi-v2'
+
     | '/showroom/3k'
     | '/showroom/plans'
     | '/showroom/shifts'
@@ -1071,7 +1047,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/chinh-sach-bao-mat'
     | '/community'
-    | '/goals-v2'
+
     | '/inbox'
     | '/k3-center'
     | '/leave'
@@ -1079,11 +1055,11 @@ export interface FileRouteTypes {
     | '/okrs'
     | '/orders'
     | '/organization'
-    | '/overview-v2'
+
     | '/pending'
     | '/profile'
     | '/register'
-    | '/reports-v2'
+
     | '/reset-password'
     | '/settings'
     | '/showroom'
@@ -1124,7 +1100,7 @@ export interface FileRouteTypes {
     | '/sao/earn'
     | '/sao/leaderboard'
     | '/sao/shop'
-    | '/settings_/kpi-v2'
+
     | '/showroom_/3k'
     | '/showroom_/plans'
     | '/showroom_/shifts'
@@ -1168,7 +1144,7 @@ export interface RootRouteChildren {
   AttendanceRoute: typeof AttendanceRoute
   ChinhSachBaoMatRoute: typeof ChinhSachBaoMatRoute
   CommunityRoute: typeof CommunityRoute
-  GoalsV2Route: typeof GoalsV2Route
+
   InboxRoute: typeof InboxRoute
   K3CenterRoute: typeof K3CenterRoute
   LeaveRoute: typeof LeaveRoute
@@ -1176,11 +1152,11 @@ export interface RootRouteChildren {
   OkrsRoute: typeof OkrsRoute
   OrdersRoute: typeof OrdersRoute
   OrganizationRoute: typeof OrganizationRoute
-  OverviewV2Route: typeof OverviewV2Route
+
   PendingRoute: typeof PendingRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
-  ReportsV2Route: typeof ReportsV2Route
+
   ResetPasswordRoute: typeof ResetPasswordRoute
   SettingsRoute: typeof SettingsRoute
   ShowroomRoute: typeof ShowroomRoute
@@ -1221,7 +1197,7 @@ export interface RootRouteChildren {
   SaoEarnRoute: typeof SaoEarnRoute
   SaoLeaderboardRoute: typeof SaoLeaderboardRoute
   SaoShopRoute: typeof SaoShopRoute
-  SettingsKpiV2Route: typeof SettingsKpiV2Route
+
   Showroom3kRoute: typeof Showroom3kRoute
   ShowroomPlansRoute: typeof ShowroomPlansRoute
   ShowroomShiftsRoute: typeof ShowroomShiftsRoute
@@ -1302,13 +1278,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CommunityRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/goals-v2': {
-      id: '/goals-v2'
-      path: '/goals-v2'
-      fullPath: '/goals-v2'
-      preLoaderRoute: typeof GoalsV2RouteImport
-      parentRoute: typeof rootRouteImport
-    }
+
     '/inbox': {
       id: '/inbox'
       path: '/inbox'
@@ -1358,13 +1328,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrganizationRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/overview-v2': {
-      id: '/overview-v2'
-      path: '/overview-v2'
-      fullPath: '/overview-v2'
-      preLoaderRoute: typeof OverviewV2RouteImport
-      parentRoute: typeof rootRouteImport
-    }
+
     '/pending': {
       id: '/pending'
       path: '/pending'
@@ -1386,13 +1350,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reports-v2': {
-      id: '/reports-v2'
-      path: '/reports-v2'
-      fullPath: '/reports-v2'
-      preLoaderRoute: typeof ReportsV2RouteImport
-      parentRoute: typeof rootRouteImport
-    }
+
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -1715,13 +1673,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SaoShopRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings_/kpi-v2': {
-      id: '/settings_/kpi-v2'
-      path: '/settings/kpi-v2'
-      fullPath: '/settings/kpi-v2'
-      preLoaderRoute: typeof SettingsKpiV2RouteImport
-      parentRoute: typeof rootRouteImport
-    }
+
     '/showroom_/3k': {
       id: '/showroom_/3k'
       path: '/showroom/3k'
@@ -1928,7 +1880,7 @@ const rootRouteChildren: RootRouteChildren = {
   AttendanceRoute: AttendanceRoute,
   ChinhSachBaoMatRoute: ChinhSachBaoMatRoute,
   CommunityRoute: CommunityRoute,
-  GoalsV2Route: GoalsV2Route,
+
   InboxRoute: InboxRoute,
   K3CenterRoute: K3CenterRoute,
   LeaveRoute: LeaveRoute,
@@ -1936,11 +1888,11 @@ const rootRouteChildren: RootRouteChildren = {
   OkrsRoute: OkrsRoute,
   OrdersRoute: OrdersRoute,
   OrganizationRoute: OrganizationRoute,
-  OverviewV2Route: OverviewV2Route,
+
   PendingRoute: PendingRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
-  ReportsV2Route: ReportsV2Route,
+
   ResetPasswordRoute: ResetPasswordRoute,
   SettingsRoute: SettingsRoute,
   ShowroomRoute: ShowroomRoute,
@@ -1981,7 +1933,7 @@ const rootRouteChildren: RootRouteChildren = {
   SaoEarnRoute: SaoEarnRoute,
   SaoLeaderboardRoute: SaoLeaderboardRoute,
   SaoShopRoute: SaoShopRoute,
-  SettingsKpiV2Route: SettingsKpiV2Route,
+
   Showroom3kRoute: Showroom3kRoute,
   ShowroomPlansRoute: ShowroomPlansRoute,
   ShowroomShiftsRoute: ShowroomShiftsRoute,
