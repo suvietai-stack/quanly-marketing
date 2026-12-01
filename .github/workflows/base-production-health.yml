@@ -1,0 +1,43 @@
+name: Base production web health
+on:
+  schedule:
+    - cron: "5,35 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: base-production-health
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check public web and protected endpoints
+        id: smoke
+        continue-on-error: true
+        run: python3 scripts/guardian/healthcheck.py > health-result.json
+      - name: Log and report incident on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS: ${{ steps.smoke.outcome }}
+        run: |
+          set -euo pipefail
+          cat health-result.json || true
+          issue=$(gh issue list --state open --search '"Base web health incident" in:title' --json number --jq '.[0].number // empty')
+          if [ "$STATUS" != "success" ]; then
+            echo "Web production health checks FAILED"
+            if [ -z "$issue" ]; then
+              gh issue create --title "Base web health incident" \
+                --body "Automated web health checks failed. See GitHub Actions run: https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}. Do not include credentials or customer data. Open the workflow run for endpoint statuses."
+            fi
+            exit 1
+          fi
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Web smoke tests recovered in run https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}."
+            gh issue close "$issue" --reason completed
+          fi
+          echo "Base web health: all checked endpoints passed."
