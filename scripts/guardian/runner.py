@@ -72,9 +72,9 @@ def main():
                     "\n\n**Status:** analysis only; not fixed. Candidate fixes require separate tested PR."})
             report.append("#" + str(number) + ": da phan tich, cho PR")
             try:
-                notify("BASE AI GUARDIAN | KET QUA TUNG LOI\\n"
-                       + "Ma loi: #" + str(number) + "\\n"
-                       + "Trang thai: DA PHAN TICH, CHUA FIX\\n"
+                notify("BASE AI GUARDIAN | KET QUA TUNG LOI\n"
+                       + "Ma loi: #" + str(number) + "\n"
+                       + "Trang thai: DA PHAN TICH, CHUA FIX\n"
                        + "Chi tiet: " + issue.get("html_url", ""))
             except Exception as notification_error:
                 print("Individual Zalo update failed:", notification_error, file=sys.stderr)
