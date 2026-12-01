@@ -43,10 +43,18 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+      - name: Check whether a safe candidate exists
+        id: pending
+        env:
+          BASE_GUARDIAN_CRON_TOKEN: ${{ secrets.BASE_GUARDIAN_CRON_TOKEN }}
+        run: python3 scripts/guardian/fixer.py --probe
       - uses: oven-sh/setup-bun@v2
+        if: steps.pending.outputs.has_work == 'true'
       - name: Install dependencies
+        if: steps.pending.outputs.has_work == 'true'
         run: bun install --frozen-lockfile
       - name: Generate, verify and open draft PR for an analyzed Base error
+        if: steps.pending.outputs.has_work == 'true'
         env:
           BASE_GUARDIAN_CRON_TOKEN: ${{ secrets.BASE_GUARDIAN_CRON_TOKEN }}
           GH_TOKEN: ${{ github.token }}
