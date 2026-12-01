@@ -5,6 +5,7 @@ import { FileText, ExternalLink, RefreshCw, Send, Pencil, RotateCcw } from 'luci
 import { toast } from 'sonner';
 import { useAuth, useCurrentUser } from '@/lib/auth';
 import { googleDocsOk, periodLabel } from '@/lib/biz/documents';
+import { bizMilestonesQuery } from '@/lib/biz/queries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -35,6 +36,8 @@ function PlanStatus({ status }: { status: CenterPlanRow['status'] }) {
   </Badge>;
 }
 
+const planTime = (v: string | null) => (v ? new Date(v).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa quy định');
+
 export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const uid = useAuth(s => s.currentUserId) ?? '';
   const {isSuperAdmin} = useCurrentUser();
@@ -56,6 +59,8 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const query = useQuery({ ...centerPlanRowsQuery(uid, area, kind, year, period), enabled: !!uid && allowed });
   const rows = useMemo(() => query.data?.rows ?? [], [query.data]);
   const phase = query.data?.phase;
+  // Same biz_deadline_config source that center_plan_phase enforces server-side.
+  const milestones = useQuery({ ...bizMilestonesQuery(`plan_${kind}`, year, period), enabled: !!uid && allowed });
   const mine = rows.find(r => r.user_id === uid);
   const others = rows.filter(r => r.user_id !== uid);
   const maxPeriod = kind === 'month' ? 12 : kind === 'quarter' ? 4 : 1;
@@ -162,6 +167,8 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
         </div>
         {!mine && !isSuperAdmin && <p role="alert" className="text-sm text-muted-foreground">Không tìm thấy vị trí nộp kế hoạch đang hiệu lực. Kiểm tra Cơ cấu tổ chức.</p>}
         {!mine && isSuperAdmin && <p className="text-sm text-muted-foreground">Quản trị tổng: đang xem đầy đủ nhân sự và kế hoạch của hệ này.</p>}
+        {milestones.data && <p className="text-xs text-muted-foreground">Mở nộp: {planTime(milestones.data.open)} · Hạn cuối: {planTime(milestones.data.due)} · Đóng nộp bù: {planTime(milestones.data.late_close)} (giờ Việt Nam)</p>}
+        {milestones.error && <p role="alert" className="text-xs text-destructive">Chưa tải được lịch nộp. <Button type="button" size="sm" variant="outline" onClick={() => void milestones.refetch()}>Thử lại</Button></p>}
         {phase === 'not_open' && <p className="text-xs text-muted-foreground">Kỳ nộp chưa mở. Có thể lưu nháp trước.</p>}
         {phase === 'closed' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Kỳ nộp đã đóng. Không thể nộp lần đầu.</p>}
         {phase === 'overdue' && !mine?.first_submitted_at && <p className="text-xs text-destructive">Đã quá hạn nộp trực tiếp. Cần quản lý duyệt nộp bù.</p>}
