@@ -132,8 +132,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryKey: ['k3hub-marketing-menu', user?.id],
     queryFn: async () => {
       const { data, error } = await (supabase as any).rpc('k3hub_marketing_menu_read');
-      if (error) throw error;
-      return data === true;
+      if (!error) return data === true;
+      // Until the new read-only migration is applied, preserve visibility for
+      // managers whose existing 3K access response already includes Marketing.
+      if (error.code === 'PGRST202' || error.code === '42883') {
+        const fallback = await (supabase as any).rpc('k3hub_access_read');
+        if (fallback.error) throw fallback.error;
+        return (fallback.data?.units ?? []).some((unit: { block_id: string }) =>
+          unit.block_id === 'b5e00000-0000-4000-8000-000000000001');
+      }
+      throw error;
     },
     enabled: !!user?.id && (isSuperAdmin || can('k3.use') || can('k3hub.center')),
     staleTime: 120_000,
