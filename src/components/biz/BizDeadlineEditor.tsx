@@ -49,7 +49,7 @@ function normalize(rule: BizDeadlineRule | undefined): BizDeadlineRule {
   };
 }
 
-export function BizDeadlineEditor({reportOnly=false}:{reportOnly?:boolean}={}) {
+export function BizDeadlineEditor({reportOnly=false,planOnly=false}:{reportOnly?:boolean;planOnly?:boolean}={}) {
   const { data } = useQuery(bizDeadlineQuery);
   const save = useBizDeadlineSave();
   const [form, setForm] = useState<Record<string, BizDeadlineRule> | null>(null);
@@ -64,7 +64,8 @@ export function BizDeadlineEditor({reportOnly=false}:{reportOnly?:boolean}={}) {
   const kind = group === 'goal' ? 'goal_year' : `${group}_${periodKind}`;
   const rule = cur[kind] ?? {};
   const update = (next: BizDeadlineRule) => setForm({ ...cur, [kind]: next });
-  const milestones = group === 'goal' ? MILESTONES.filter((m) => m.key === 'due') : MILESTONES;
+  // Plans use only a deadline (owner decision 2026-12-01): no opening/closing window.
+  const milestones = group === 'goal' || planOnly ? MILESTONES.filter((m) => m.key === 'due') : MILESTONES;
   const submit = async () => {
     for (const k of kinds.filter(k=>JSON.stringify(cur[k])!==JSON.stringify(normalize(data?.[k])))) {
       if(k.startsWith('report_')){const c=k.replace('report_','') as 'day'|'week'|'month'|'quarter';const error=reportDeadlineError(c,cur[k],new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()));if(error){toast.error(error);return;}}
@@ -72,17 +73,18 @@ export function BizDeadlineEditor({reportOnly=false}:{reportOnly?:boolean}={}) {
       if (error) { toast.error(error); return; }
     }
     try {
-      await save.mutateAsync({ _data: cur });
+      const data_ = planOnly ? Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, k.startsWith('plan_') ? { ...v, open: null, late_close: null } : v])) : cur;
+      await save.mutateAsync({ _data: data_ });
       setForm(null);
       toast.success('Đã lưu cấu hình lịch nộp.');
     } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
   };
   return <div className="space-y-5">
     <div className="flex flex-wrap gap-3 items-center">
-      {!reportOnly&&<Tabs value={group} onValueChange={(v) => {setGroup(v as typeof group);setPeriodKind('month');}}><TabsList className="h-auto flex-wrap">{DOC_GROUPS.map((g) => <TabsTrigger key={g.key} value={g.key}>{g.label}</TabsTrigger>)}</TabsList></Tabs>}
+      {!reportOnly&&!planOnly&&<Tabs value={group} onValueChange={(v) => {setGroup(v as typeof group);setPeriodKind('month');}}><TabsList className="h-auto flex-wrap">{DOC_GROUPS.map((g) => <TabsTrigger key={g.key} value={g.key}>{g.label}</TabsTrigger>)}</TabsList></Tabs>}
       {group !== 'goal' && <Tabs value={periodKind} onValueChange={(v) => setPeriodKind(v as MilestonePeriod)}><TabsList className="flex-wrap h-auto">{tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}</TabsList></Tabs>}
     </div>
-    {!reportOnly&&<Button asChild variant="outline"><Link to="/biz/reports" search={{settings:'deadline'} as never}>Đi đến Cài đặt Báo cáo</Link></Button>}
+    {!reportOnly&&!planOnly&&<Button asChild variant="outline"><Link to="/biz/reports" search={{settings:'deadline'} as never}>Đi đến Cài đặt Báo cáo</Link></Button>}
     <div className="grid gap-4 lg:grid-cols-3">
       {milestones.map((m) => <MilestoneCard key={m.key} meta={m} required={group==='report'} kind={kind} periodKind={group === 'goal' ? 'year' : periodKind} rule={rule[m.key]} onChange={(value) => update({ ...rule, [m.key]: value })} />)}
     </div>

@@ -10,7 +10,8 @@ const admin=uuid(1), b2bDirector=uuid(2), b2bHead=uuid(3), b2bLead=uuid(4),
 const b2bRoot='624e6e56-eeab-42d5-85af-6af284e72f34';
 const distRoot='3df93c75-8a46-4c2f-bc09-7583aa672b52';
 const showroomRoot='showroom-block';
-const migration = readFileSync('drizzle/migrations/0482_center_plan_distribution_showroom.sql','utf8');
+const migration = readFileSync('drizzle/migrations/0482_center_plan_distribution_showroom.sql','utf8')
+  + '\n' + readFileSync('drizzle/migrations/0484_center_plan_deadline_only.sql','utf8');
 
 async function actor(id:string){await db.query('SELECT set_config($1,$2,false)', ['test.uid',id]);}
 async function value<T=any>(sql:string,params:unknown[]=[]):Promise<T>{
@@ -178,16 +179,16 @@ describe('One organization tree: B2B / Distribution / Showroom plans',()=>{
     expect(managed.rows.find(r=>r.user_id===distStaff)?.can_review).toBe(true);
   });
 
-  it('unconfigured deadlines allow submission but the same server phase blocks future opening',async()=>{
+  it('deadline-only plans: submission is never blocked by opening or closing windows',async()=>{
     await db.query(`UPDATE biz_deadline_config SET data=jsonb_build_object('plan_month',
       jsonb_build_object('open',jsonb_build_object('phase','during','day',15,'hour',17),
       'due',jsonb_build_object('phase','during','day',20,'hour',17),
       'late_close',jsonb_build_object('phase','during','day',28,'hour',17)))`);
     await actor(otherB2bStaff);
-    // A January period in next year is always before the configured opening.
+    // A January period next year is before any opening time, yet staff may submit.
     const nextYear = new Date().getUTCFullYear()+1;
-    await expect(db.query('SELECT center_plan_save($1,$2,$3,$4,$5,$6,$7,$8)',
-      ['b2b','month',nextYear,1,'https://docs.google.com/document/d/test789/edit','',true,0]))
-      .rejects.toThrow('chưa mở');
+    const saved = await value<{status:string}>('SELECT center_plan_save($1,$2,$3,$4,$5,$6,$7,$8) v',
+      ['b2b','month',nextYear,1,'https://docs.google.com/document/d/test789/edit','',true,0]);
+    expect(saved.status).toBe('submitted');
   });
 });
