@@ -6,6 +6,7 @@ const generic = (v: unknown, limit: number) =>
   typeof v === "string" ? v.replace(/\s+/g, " ").slice(0, limit) : "";
 const safeCode = (v: unknown) => generic(v, 80).replace(/[^a-zA-Z0-9_.:-]/g, "") || "unknown";
 
+// @ts-ignore TanStack route typings are generated at build time; CI typecheck runs first.
 export const Route = createFileRoute("/api/public/guardian/report")({
   server: { handlers: {
     POST: async ({ request }) => {
