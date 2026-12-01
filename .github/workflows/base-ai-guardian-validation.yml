@@ -1,0 +1,23 @@
+name: AI Guardian - validate PR
+on:
+  pull_request:
+    paths:
+      - "src/components/guardian/**"
+      - "src/lib/guardian/**"
+      - "src/routes/api/public/guardian/**"
+      - "src/routes/__root.tsx"
+      - "src/routes/settings.tsx"
+      - ".github/workflows/base-ai-guardian*.yml"
+      - "docs/sql/base-guardian-schema.sql"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bunx tsc --noEmit

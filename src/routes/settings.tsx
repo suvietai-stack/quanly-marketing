@@ -1,3 +1,4 @@
+import { AiGuardianSettings } from "@/components/guardian/AiGuardianSettings";
 import { createFileRoute } from "@tanstack/react-router";
 import { OtSettings } from "@/components/orderTracking/OtSettings";
 import { useStore } from "@/lib/store";
@@ -207,6 +208,7 @@ function SettingsPage() {
         {showLeave && <TabsTrigger value="leave">Đơn từ & Phê duyệt</TabsTrigger>}
         {can("ot.settings") && <TabsTrigger value="ot">Theo dõi đơn hàng</TabsTrigger>}
         <TabsTrigger value="zalo">Thông báo Zalo</TabsTrigger>
+        {zaloAdmin && <TabsTrigger value="guardian">AI Guardian</TabsTrigger>}
         {showFbl && <TabsTrigger value="fbleads">Tích hợp Marketing · Facebook Lead Ads</TabsTrigger>}
         {showWf && <TabsTrigger value="webforms">Tích hợp Marketing · Website Forms</TabsTrigger>}
       </TabsList>
@@ -215,6 +217,7 @@ function SettingsPage() {
       {showSigCat && <TabsContent value="sigcat" className="mt-4"><SignalCatalogSettings /></TabsContent>}
       {showLeave && <TabsContent value="leave" className="mt-4"><LeaveSettings /></TabsContent>}
       {can("ot.settings") && <TabsContent value="ot" className="mt-4"><OtSettings /></TabsContent>}
+      {zaloAdmin && <TabsContent value="guardian" className="mt-4"><AiGuardianSettings /></TabsContent>}
       <TabsContent value="zalo" className="mt-4 space-y-4"><ZaloSettingsTab isAdmin={zaloAdmin} /><ContentNotifySettings canEdit={zaloAdmin || can("settings.system_edit")} /><OrderNotifySettings canEdit={zaloAdmin || can("settings.system_edit")} /></TabsContent>
 
       {showAccounts && <TabsContent value="accounts" className="mt-4">
