@@ -1,7 +1,5 @@
-name: Base AI Guardian (30-minute cycle)
+name: Base AI Guardian - manual GitHub issue triage
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
