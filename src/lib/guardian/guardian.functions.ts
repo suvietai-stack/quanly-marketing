@@ -8,7 +8,8 @@ export const getGuardianReports = createServerFn({ method: "GET" })
     const db = context.supabase as any;
     const { data: admin, error: authError } = await db.rpc("community_moderator");
     if (authError || !admin) throw new Error("Chỉ quản trị viên được xem báo cáo lỗi.");
-    const { data, error } = await db.from("base_guardian_errors")
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any).from("base_guardian_errors")
       .select("id,fingerprint,kind,route,error_code,status,severity,analysis,occurrences,first_seen,last_seen,updated_at")
       .order("last_seen", { ascending: false }).limit(100);
     if (error) throw new Error("Chưa tải được báo cáo AI Guardian.");
