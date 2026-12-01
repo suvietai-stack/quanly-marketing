@@ -30,6 +30,7 @@ class HealthcheckTests(unittest.TestCase):
     def test_missing_production_route_reports_failure(self, _request):
         healthcheck.check("admin", "/settings?tab=guardian", "GET", {200})
         self.assertFalse(healthcheck.RESULTS[0]["ok"])
+        self.assertIn("text/html", _request.call_args.args[0].get_header("Accept"))
 
 if __name__ == "__main__":
     unittest.main()
