@@ -17,6 +17,7 @@ import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
 import { BasePermissionRefresh } from '@/components/BasePermissionRefresh';
 import { BrandingSync } from "@/lib/branding";
+import { GuardianErrorCapture } from "@/components/guardian/GuardianErrorCapture";
 
 const PUBLIC_PATHS = ["/login", "/register", "/pending", "/chinh-sach-bao-mat", "/reset-password"];
 
@@ -124,6 +125,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <GuardianErrorCapture />
       <SignalCacheGuard />
       <BasePermissionRefresh />
       <BrandingSync />
