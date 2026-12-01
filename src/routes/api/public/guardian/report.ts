@@ -32,6 +32,7 @@ export const Route = createFileRoute("/api/public/guardian/report")({
         const { data: existing, error: lookupError } = await db.from("base_guardian_errors")
           .select("id, occurrences, last_seen").eq("fingerprint", fingerprint).maybeSingle();
         if (lookupError) throw lookupError;
+        let newRecord: any = null;
         if (existing) {
           // Up to one increment per minute for a signature. Avoid notification storms.
           if (Date.now() - new Date(existing.last_seen).getTime() >= 60_000) {
@@ -41,10 +42,17 @@ export const Route = createFileRoute("/api/public/guardian/report")({
             if (updateError) throw updateError;
           }
         } else {
-          const { error: insertError } = await db.from("base_guardian_errors").insert({
+          const { data: inserted, error: insertError } = await db.from("base_guardian_errors").insert({
             fingerprint, kind, route, error_code, message: "", user_id: data.user.id
-          });
+          }).select("id,route,error_code,kind,status,severity,occurrences").maybeSingle();
+          newRecord = inserted;
           if (insertError && insertError.code !== "23505") throw insertError;
+        }
+        if (newRecord) {
+          try {
+            const { guardianNotify } = await import("@/lib/guardian/guardian.server");
+            await guardianNotify(newRecord, "Mới phát hiện, chờ GPT phân tích");
+          } catch { console.warn("[Guardian] Zalo immediate notification failed"); }
         }
         return Response.json({ ok: true });
       } catch (e) {
