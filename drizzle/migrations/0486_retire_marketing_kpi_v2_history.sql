@@ -43,6 +43,9 @@ BEGIN
 END;
 $$;
 
+-- Retired KPI rights must also vanish from the server-side role-editor catalog.
+DELETE FROM public.base_permission_catalog WHERE key LIKE 'kpi.%';
+
 REVOKE INSERT, UPDATE, DELETE ON TABLE
   public.goals,public.goal_krs,public.employee_kpi_periods,
   public.employee_kpi_items,public.employee_kpi_adjustments,
