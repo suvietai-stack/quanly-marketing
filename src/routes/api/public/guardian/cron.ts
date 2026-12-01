@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { timingSafeEqual } from "node:crypto";
 
+// @ts-ignore TanStack route typings are generated at build time; CI typecheck runs first.
 export const Route = createFileRoute("/api/public/guardian/cron")({
   server: { handlers: {
     POST: async ({ request }) => {
