@@ -43,11 +43,10 @@ def valid_patch(patch,path):
     lines=patch.splitlines()
     if [s for s in lines if s.startswith("--- ")] != ["--- a/"+path]: return False
     if [s for s in lines if s.startswith("+++ ")] != ["+++ b/"+path]: return False
-    if len([s for s in lines if s.startswith("@@ ")]) == 0: return False
+    if not any(s.startswith("@@ ") for s in lines): return False
     if not patch.startswith(("diff --git a/"+path+" b/"+path+"\n","--- a/"+path+"\n")): return False
     if any(s.startswith(("rename ","copy ","new file ","deleted file ","Binary files","GIT binary patch",
-                         "old mode","new mode","index ")) and s.startswith("index ") and len(s)>200
-           for s in lines): return False
+                         "old mode","new mode")) for s in lines): return False
     return True
 
 def main():
