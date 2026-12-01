@@ -14,7 +14,8 @@ def check(name, path, method, expected, content=None):
     start = time.monotonic()
     request = urllib.request.Request(
         BASE + path, method=method,
-        headers={"User-Agent": "BaseGuardianHealth/1.0", "Accept": "application/json"},
+        headers={"User-Agent": "BaseGuardianHealth/1.0",
+                 "Accept": "text/html,application/xhtml+xml" if method == "GET" else "application/json"},
         data=content)
     try:
         with urllib.request.urlopen(request, timeout=18) as response:
