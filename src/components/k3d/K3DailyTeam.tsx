@@ -8,11 +8,17 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
 import { k3dErr, k3dKeys, readDay, readTeam, type K3dPerson } from '@/lib/k3d/api';
-import { CLOSE_STATUS, PLAN_STATUS, type K3dTiming } from '@/lib/k3d/logic';
-import { DateNav, DayStatus, ItemList, SHEET } from './K3Daily';
+import { CLOSE_STATUS, PLAN_STATE, planState, type K3dPlanState, type K3dTiming } from '@/lib/k3d/logic';
+import { DateNav, DayStatus, ItemList } from './K3Daily';
+import { SHEET } from './sheet';
 
-type Filter = 'all' | 'no_plan' | 'late_plan' | 'no_close' | 'late_close';
-const FILTERS: Record<Filter, string> = { all: 'Tất cả', no_plan: 'Chưa lập', late_plan: 'Lập muộn', no_close: 'Chưa chốt', late_close: 'Chốt muộn' };
+type Filter = 'all' | 'missed' | 'extra' | 'no_close' | 'late_close';
+const FILTERS: Record<Filter, string> = { all: 'Tất cả', missed: 'Không lập kế hoạch', extra: 'Có việc phát sinh', no_close: 'Chưa tổng kết', late_close: 'Tổng kết muộn' };
+const PLAN_BADGE: Record<K3dPlanState, string> = {
+  pending: 'border-slate-200 text-muted-foreground dark:border-slate-800',
+  planned: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+  missed: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
+};
 const BADGE: Record<K3dTiming, string> = {
   none: 'border-slate-200 text-muted-foreground dark:border-slate-800',
   on_time: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
@@ -30,17 +36,17 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<K3dPerson | null>(null);
   const q = useQuery({ queryKey: k3dKeys.team(uid, unit, date), queryFn: () => readTeam(date, unit), enabled: !!uid && !!unit, staleTime: 20_000, retry: 1 });
-  const people = q.data?.people ?? [];
+  const due = q.data?.plan_due ?? '';
+  const people = (q.data?.people ?? []).map((p) => ({ ...p, plan: planState(p.first_planned_at, due) }));
   const stats = useMemo(() => ({
-    total: people.length,
-    onTime: people.filter((p) => p.plan_status === 'on_time').length,
-    late: people.filter((p) => p.plan_status === 'late').length,
-    none: people.filter((p) => p.plan_status === 'none').length,
+    planned: people.filter((p) => p.plan === 'planned').length,
+    missed: people.filter((p) => p.plan === 'missed').length,
+    pending: people.filter((p) => p.plan === 'pending').length,
     closed: people.filter((p) => p.close_status !== 'none').length,
   }), [people]);
   const shown = people.filter((p) => {
-    const ok = filter === 'all' || (filter === 'no_plan' && p.plan_status === 'none') || (filter === 'late_plan' && p.plan_status === 'late')
-      || (filter === 'no_close' && p.plan_status !== 'none' && p.close_status === 'none') || (filter === 'late_close' && p.close_status === 'late');
+    const ok = filter === 'all' || (filter === 'missed' && p.plan === 'missed') || (filter === 'extra' && p.late_added > 0)
+      || (filter === 'no_close' && p.items > 0 && p.close_status === 'none') || (filter === 'late_close' && p.close_status === 'late');
     return ok && p.full_name.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'));
   });
 
@@ -55,7 +61,7 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
         <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label="Làm mới" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={cn('h-4 w-4', q.isFetching && 'animate-spin')} /></Button>
       </div>
       {q.data && <div className="grid grid-cols-4 gap-2 text-center">
-        {[['Đúng hạn', stats.onTime, 'text-emerald-600'], ['Lập muộn', stats.late, 'text-amber-600'], ['Chưa lập', stats.none, 'text-muted-foreground'], ['Đã chốt', stats.closed, 'text-primary']].map(([l, v, c]) => (
+        {[['Đã lập KH', stats.planned, 'text-emerald-600'], stats.pending ? ['Chưa lập', stats.pending, 'text-muted-foreground'] : ['Không lập KH', stats.missed, 'text-red-600'], ['Phát sinh', people.filter((p) => p.late_added > 0).length, 'text-amber-600'], ['Đã tổng kết', stats.closed, 'text-primary']].map(([l, v, c]) => (
           <div key={l as string} className="rounded-xl border bg-card px-1 py-2"><p className={cn('text-xl font-bold tabular-nums', c as string)}>{v}</p><p className="text-[11px] text-muted-foreground">{l}</p></div>
         ))}
       </div>}
@@ -77,10 +83,10 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
             </div>
             {p.focus && <p className="mt-2 flex items-center gap-1.5 truncate text-sm"><Star className="h-3.5 w-3.5 shrink-0 fill-violet-500 text-violet-500" /><span className="truncate">{p.focus.title}</span><span className="shrink-0 text-xs text-muted-foreground">{Math.round(p.focus.pct)}%</span></p>}
             <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-              <span className={cn('rounded-full border px-2 py-0.5', BADGE[p.plan_status])}>{PLAN_STATUS[p.plan_status]}</span>
+              <span className={cn('rounded-full border px-2 py-0.5', PLAN_BADGE[p.plan])}>{PLAN_STATE[p.plan]}</span>
               <span className={cn('rounded-full border px-2 py-0.5', BADGE[p.close_status])}>{CLOSE_STATUS[p.close_status]}</span>
               {p.items > 0 && <span className="rounded-full border px-2 py-0.5 text-muted-foreground">{p.done}/{p.items} việc xong</span>}
-              {p.late_added > 0 && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-amber-700 dark:text-amber-400">{p.late_added} việc lập sau 8h30</span>}
+              {p.late_added > 0 && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-amber-700 dark:text-amber-400">{p.late_added} việc phát sinh</span>}
             </div>
           </button>
         ))}

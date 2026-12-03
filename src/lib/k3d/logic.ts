@@ -20,15 +20,19 @@ export const sortItems = <T extends K3dSortable>(items: T[]): T[] =>
   [...items].sort((a, b) => PRIORITIES[a.priority].rank - PRIORITIES[b.priority].rank || a.created_at.localeCompare(b.created_at));
 
 export type K3dTiming = 'none' | 'on_time' | 'late';
-export const PLAN_STATUS: Record<K3dTiming, string> = { none: 'Chưa lập', on_time: 'Lập đúng hạn', late: 'Lập muộn' };
-export const CLOSE_STATUS: Record<K3dTiming, string> = { none: 'Chưa chốt', on_time: 'Chốt đúng hạn', late: 'Chốt muộn' };
 
-/** Lập đúng hạn khi việc đầu tiên được tạo trước mốc 8h30 của ngày đó. */
-export function planTiming(firstPlannedAt: string | null, planDue: string): K3dTiming {
-  if (!firstPlannedAt) return 'none';
-  return Date.parse(firstPlannedAt) <= Date.parse(planDue) ? 'on_time' : 'late';
+/** Kế hoạch sáng: bắt buộc lập trước mốc (8h30). */
+export type K3dPlanState = 'pending' | 'planned' | 'missed';
+export const PLAN_STATE: Record<K3dPlanState, string> = { pending: 'Chưa lập', planned: 'Đã lập kế hoạch', missed: 'Không lập kế hoạch' };
+/** Có việc tạo trước mốc = đã lập kế hoạch; qua mốc mà chưa có = không lập kế hoạch. */
+export function planState(firstPlannedAt: string | null, planDue: string, now: number = Date.now()): K3dPlanState {
+  const due = Date.parse(planDue);
+  if (firstPlannedAt && Date.parse(firstPlannedAt) <= due) return 'planned';
+  return now > due ? 'missed' : 'pending';
 }
-/** Chốt đúng hạn khi chốt trước 24h của ngày đó. */
+
+export const CLOSE_STATUS: Record<K3dTiming, string> = { none: 'Chưa tổng kết', on_time: 'Đã tổng kết', late: 'Tổng kết muộn' };
+/** Tổng kết đúng hạn khi chốt sổ trước 24h của ngày đó. */
 export function closeTiming(closedAt: string | null, closeDue: string): K3dTiming {
   if (!closedAt) return 'none';
   return Date.parse(closedAt) <= Date.parse(closeDue) ? 'on_time' : 'late';
