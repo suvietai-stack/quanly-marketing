@@ -387,7 +387,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
   };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <DialogContent className="max-h-[90dvh] max-w-2xl grid-cols-[minmax(0,1fr)] overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>{objective ? 'Sửa KG' : 'Thêm KG'} · {monthLabel(month)}</DialogTitle>
           <DialogDescription>KG là mục tiêu lớn của tháng. Chia KG thành các KF (việc/bước chính), mỗi KF chọn một cách đo KPI. Việc 3K hằng ngày gắn vào KF sẽ tự cộng dồn.</DialogDescription>

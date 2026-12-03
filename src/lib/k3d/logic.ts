@@ -81,29 +81,34 @@ export const WEEKDAYS = [{ v: 1, l: 'T2' }, { v: 2, l: 'T3' }, { v: 3, l: 'T4' }
 /** Kiểu đo lường (KPI) — dùng chung cho 3K hằng ngày và Mục tiêu KG. 'decrease' chỉ giữ cho dữ liệu cũ. */
 export type K3dKind = 'done' | 'checklist' | 'increase' | 'money' | 'budget' | 'percent' | 'max' | 'ratio' | 'decrease';
 export const KINDS: Record<K3dKind, { label: string; icon: string; hint: string; example: string; target?: string }> = {
-  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt ít nhất bao nhiêu — cộng dồn', example: '30 lead, 3 bài, 2 video', target: 'Chỉ tiêu' },
-  money: { label: 'Tiền', icon: '💰', hint: 'Đạt ít nhất số tiền — cộng dồn', example: 'Doanh thu 50.000.000 đ', target: 'Chỉ tiêu (đ)' },
-  budget: { label: 'Ngân sách tối đa', icon: '🧾', hint: 'Tiền chi không vượt ngân sách — cộng dồn', example: 'Chi ads ≤ 1.000.000 đ', target: 'Ngân sách tối đa (đ)' },
-  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ — lấy số mới nhất', example: 'CTR ≥ 2%, chốt ≥ 20%', target: 'Đạt ít nhất (%)' },
-  max: { label: 'Chi phí / Không vượt quá', icon: '🏷️', hint: 'Càng thấp càng tốt, không vượt mức — lấy số mới nhất', example: 'CPL ≤ 50.000 đ, lỗi ≤ 2', target: 'Tối đa' },
-  ratio: { label: 'Hệ số', icon: '✖️', hint: 'Đạt ít nhất hệ số — lấy số mới nhất', example: 'ROAS ≥ 3,5x', target: 'Đạt ít nhất (x)' },
-  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa', example: 'Nộp báo cáo, duyệt key visual' },
-  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước nhỏ', example: 'Brief → thiết kế → duyệt → đăng' },
+  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa', example: 'Nộp báo cáo, gửi báo giá' },
+  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước nhỏ', example: 'Soạn → duyệt → gửi hồ sơ' },
+  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt ít nhất bao nhiêu', example: 'Gọi 30 khách, viết 3 bài', target: 'Chỉ tiêu' },
+  money: { label: 'Tiền', icon: '💰', hint: 'Đạt ít nhất số tiền', example: 'Doanh số 50.000.000 đ', target: 'Chỉ tiêu (đ)' },
+  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ', example: 'Tỷ lệ chốt ≥ 20%', target: 'Đạt ít nhất (%)' },
+  max: { label: 'Không vượt quá', icon: '⛔', hint: 'Càng ít càng tốt, không quá mức', example: 'Sai sót ≤ 2, xử lý ≤ 30 phút', target: 'Tối đa' },
   decrease: { label: 'Giảm xuống', icon: '📉', hint: 'Giảm từ mức hiện tại về mục tiêu', example: 'Tồn kho 120 → 100', target: 'Mục tiêu' },
+  budget: { label: 'Ngân sách tối đa', icon: '🧾', hint: 'Tiền chi không vượt ngân sách — cộng dồn', example: 'Chi ads ≤ 1.000.000 đ', target: 'Ngân sách tối đa (đ)' },
+  ratio: { label: 'Hệ số', icon: '✖️', hint: 'Đạt ít nhất hệ số — lấy số mới nhất', example: 'ROAS ≥ 3,5x', target: 'Đạt ít nhất (x)' },
 };
-/** Nhóm cách đo hiển thị trên form (không có 'decrease'). */
+/** Bộ cách đo của các bộ phận khác (Kinh doanh, Phân Phối, Showroom…) — giữ nguyên như trước. */
+export const KIND_ORDER: K3dKind[] = ['done', 'checklist', 'increase', 'money', 'percent', 'max', 'decrease'];
+/** Chỉ 3K Marketing: ví dụ Digital Marketing. */
+export const MKT_EXAMPLES: Partial<Record<K3dKind, string>> = {
+  increase: '30 lead, 3 bài, 2 video', money: 'Doanh thu 50.000.000 đ', percent: 'CTR ≥ 2%', max: 'CPL ≤ 50.000 đ', done: 'Duyệt key visual', checklist: 'Brief → thiết kế → đăng',
+};
+/** Chỉ 3K Marketing: nhóm cách đo (không có 'decrease'). */
 export const KIND_GROUPS: { label: string; kinds: K3dKind[] }[] = [
   { label: 'Cộng dồn', kinds: ['increase', 'money', 'budget'] },
   { label: 'Chỉ số · lấy số mới nhất', kinds: ['percent', 'max', 'ratio'] },
   { label: 'Hoàn thành', kinds: ['done', 'checklist'] },
 ];
-export const KIND_ORDER: K3dKind[] = KIND_GROUPS.flatMap((g) => g.kinds);
 /** Cộng dồn vào KF: kết quả 3K hằng ngày tự cộng. */
 export const CUMULATIVE_KINDS: K3dKind[] = ['increase', 'money', 'budget'];
 export const needsStart = (k: K3dKind) => k === 'decrease';
 export const hasUnit = (k: K3dKind) => k === 'increase' || k === 'max' || k === 'decrease';
 export const UNIT_SUGGESTIONS = ['lead', 'bài', 'video', 'lượt', 'đ', 'khách', 'đơn', 'cuộc gọi', 'ấn phẩm', 'từ khoá', 'hồ sơ', 'sản phẩm', 'lỗi', 'lần', 'phút', 'giờ'];
-/** Chỉ số nhanh Digital Marketing: bấm là tự chọn cách đo + đơn vị. */
+/** Chỉ 3K Marketing — chỉ số nhanh Digital Marketing: bấm là tự chọn cách đo + đơn vị. */
 export const QUICK_METRICS: { label: string; kind: K3dKind; unit: string; title: string }[] = [
   { label: 'Lead', kind: 'increase', unit: 'lead', title: 'Lead mới' },
   { label: 'Bài đăng', kind: 'increase', unit: 'bài', title: 'Bài đăng' },

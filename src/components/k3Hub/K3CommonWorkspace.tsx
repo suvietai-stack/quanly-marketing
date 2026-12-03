@@ -7,6 +7,9 @@ import { areaUnitIds, hasAreaAppointment, selectAreaUnit } from '@/lib/k3Hub/are
 import { Biz3K } from '@/components/biz/Biz3K';
 import { K3HubTimingDashboard } from '@/components/k3Hub/K3HubTimingDashboard';
 import { K3Daily } from '@/components/k3d/K3Daily';
+
+/** Khối Marketing — 3K hằng ngày có cách đo Digital Marketing riêng. */
+const MARKETING_UNIT = 'b5e00000-0000-4000-8000-000000000001';
 import { K3DailyTeam } from '@/components/k3d/K3DailyTeam';
 import { PageHeader } from '@/components/AppShell';
 import {
@@ -106,7 +109,7 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
           onClick={() => setTab('policy')}><Settings2 className="mr-2 h-4 w-4"/>Phạm vi áp dụng</Button>}
       </div>
       {visibleTab === 'mine' && canPersonal && <div className="space-y-3">
-        {legacy ? <Biz3K personalOnly /> : <K3Daily />}
+        {legacy ? <Biz3K personalOnly /> : <K3Daily marketing={initialUnit === MARKETING_UNIT} />}
         <LegacyToggle legacy={legacy} onToggle={() => setLegacy(v => !v)} />
       </div>}
       {visibleTab === 'report' && canReport && !legacy &&
