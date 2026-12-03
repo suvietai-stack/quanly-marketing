@@ -8,11 +8,11 @@ export type OkrKrKind = 'increase' | 'decrease' | 'percent' | 'money' | 'done';
 
 /** Measurement kinds a staff member can pick for a Key Result. Mirrors okr_key_results.kind. */
 export const KR_KINDS: Record<OkrKrKind, { label: string; hint: string; needsStart: boolean; example: string }> = {
-  increase: { label: 'Số lượng (tăng)', hint: 'Đạt bao nhiêu trên chỉ tiêu', needsStart: false, example: 'VD: 100 lead, 20 video' },
-  decrease: { label: 'Giảm xuống', hint: 'Từ điểm bắt đầu giảm về mục tiêu', needsStart: true, example: 'VD: Chi phí/lead 50.000 → 30.000' },
-  percent: { label: 'Tỷ lệ %', hint: 'Tỷ lệ đi từ điểm bắt đầu đến mục tiêu', needsStart: true, example: 'VD: Tỷ lệ chốt 10% → 15%' },
-  money: { label: 'Tiền (VNĐ)', hint: 'Số tiền đạt được trên chỉ tiêu', needsStart: false, example: 'VD: Doanh thu web 200.000.000' },
-  done: { label: 'Hoàn thành / Chưa', hint: 'Việc chỉ có xong hoặc chưa xong', needsStart: false, example: 'VD: Ra mắt landing page mới' },
+  increase: { label: 'Số lượng (tăng)', hint: 'Đạt bao nhiêu trên chỉ tiêu', needsStart: false, example: 'VD: 300 lead, 40 bài, 12 video' },
+  decrease: { label: 'Giảm xuống', hint: 'Từ điểm bắt đầu giảm về mục tiêu', needsStart: true, example: 'VD: Chi phí/lead 60.000 → 45.000' },
+  percent: { label: 'Tỷ lệ %', hint: 'Tỷ lệ đi từ điểm bắt đầu đến mục tiêu', needsStart: true, example: 'VD: Tỷ lệ lead → đơn 8% → 12%' },
+  money: { label: 'Tiền (VNĐ)', hint: 'Số tiền đạt được trên chỉ tiêu', needsStart: false, example: 'VD: Doanh thu kênh online 300.000.000' },
+  done: { label: 'Hoàn thành / Chưa', hint: 'Việc chỉ có xong hoặc chưa xong', needsStart: false, example: 'VD: Ra mắt landing page chiến dịch Tết' },
 };
 
 
