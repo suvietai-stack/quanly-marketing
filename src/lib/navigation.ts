@@ -40,6 +40,7 @@ export const navigationGroups: NavGroup[] = [
   ] },
   { label: "Marketing", icon: Megaphone, items: [
     { to: "/marketing/3k", label: "3K Marketing", icon: ClipboardCheck },
+    { to: "/okr", label: "Mục tiêu OKR", icon: Target, anyPerm: ["okr.use", "okr.view_team", "okr.confirm"] },
 { to: "/brands", label: "Thương Hiệu", icon: Building2, perm: "brand.view" },
 { to: "/websites", label: "Dự Án Web", icon: Globe, perm: "web.view" },
       { to: "/web-contents", label: "Tất cả Content Web", icon: FileText, perm: "web.view" },
