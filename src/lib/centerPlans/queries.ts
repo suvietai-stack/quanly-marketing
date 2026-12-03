@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom';
+export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom' | 'marketing';
 export type CenterPlanPeriod = 'month' | 'quarter' | 'year';
 export type CenterPlanAccess = Record<CenterPlanArea, boolean>;
 export type CenterPlanStatus = 'missing' | 'draft' | 'submitted' | 'changes' | 'resubmitted';
