@@ -252,7 +252,7 @@ END $$;
 
 -- Danh sách người trong phạm vi xem (dùng chung cho ngày/tháng).
 CREATE OR REPLACE FUNCTION private.k3d_scope_people(_actor uuid, _date date, _unit text)
-RETURNS TABLE(user_id uuid, full_name text, unit_id text, unit_name text, block_name text, position text)
+RETURNS TABLE(user_id uuid, full_name text, unit_id text, unit_name text, block_name text, title_name text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
   SELECT DISTINCT ON (a.user_id) a.user_id, p.full_name, a.unit_id, u.name, b.name, t.name
   FROM public.org_assignments a
@@ -292,7 +292,7 @@ BEGIN
         'close_state',CASE WHEN v.closed_at IS NOT NULL AND v.closed_at<=v.cdue THEN 'on_time' WHEN v.closed_at IS NOT NULL THEN 'late'
           WHEN NOT v.obl THEN 'off' WHEN now()>v.cdue THEN 'missing' ELSE 'pending' END)
       ORDER BY v.block_name, v.unit_name, v.full_name) FROM (
-      SELECT sp.user_id::text user_id, sp.full_name, sp.unit_id, sp.unit_name, sp.block_name, sp.position,
+      SELECT sp.user_id::text user_id, sp.full_name, sp.unit_id, sp.unit_name, sp.block_name, sp.title_name AS position,
         s.items, s.done, s.avg_pct, s.late_added, s.vngb, d.first_planned_at, d.closed_at,
         private.k3d_obligated(sp.user_id,_date) obl, private.k3d_plan_due(sp.user_id,_date) pdue, private.k3d_close_due(sp.user_id,_date) cdue,
         (SELECT jsonb_agg(jsonb_build_object('title',f.title,'pct',private.k3d_pct(f)) ORDER BY f.created_at) FROM public.k3d_items f
@@ -319,7 +319,7 @@ BEGIN
   IF _unit IS NULL THEN PERFORM private.k3d_require_user(me);
   ELSE PERFORM private.k3d_scope_guard(me, lastd, _unit); END IF;
   WITH ppl AS (
-    SELECT sp.user_id uid, sp.full_name, sp.unit_id, sp.unit_name, sp.block_name, sp.position
+    SELECT sp.user_id uid, sp.full_name, sp.unit_id, sp.unit_name, sp.block_name, sp.title_name AS position
       FROM private.k3d_scope_people(me,lastd,_unit) sp WHERE _unit IS NOT NULL
     UNION ALL
     SELECT me, (SELECT full_name FROM public.profiles WHERE id=me), private.k3d_unit(me,lastd), NULL::text, NULL::text, NULL::text WHERE _unit IS NULL
