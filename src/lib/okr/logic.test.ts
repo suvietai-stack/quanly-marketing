@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkinWeeks, isLate, monthElapsedPct, monthLabel, progressPct, vnToday, weekDeadline, weekStart, weekState, weeksOfMonth } from './logic';
+import { krProgress, fmtKrValue, checkinWeeks, isLate, monthElapsedPct, monthLabel, progressPct, vnToday, weekDeadline, weekStart, weekState, weeksOfMonth } from './logic';
 
 describe('Marketing OKR date rules (Vietnam time)', () => {
   it('uses Vietnam date around UTC midnight', () => {
@@ -45,5 +45,17 @@ describe('Marketing OKR date rules (Vietnam time)', () => {
     expect(weekState('2026-11-30', krs, ci, new Date('2026-12-07T00:00:00Z'))).toBe('missing');
     expect(weekState('2026-11-30', krs, [...ci, { kr_id: 'b', week_start: '2026-11-30', is_late: true }])).toBe('late');
     expect(weekState('2026-11-30', krs, [...ci, { kr_id: 'b', week_start: '2026-11-30', is_late: false }])).toBe('done');
+  });
+
+  it('computes progress per measurement kind', () => {
+    expect(krProgress('increase', 0, 100, 35)).toBe(35);
+    expect(krProgress('money', 0, 200_000_000, 250_000_000)).toBe(100);
+    expect(krProgress('decrease', 50_000, 30_000, 40_000)).toBe(50);
+    expect(krProgress('decrease', 50_000, 30_000, 60_000)).toBe(0);
+    expect(krProgress('percent', 10, 15, 12.5)).toBe(50);
+    expect(krProgress('done', 0, 1, 0)).toBe(0);
+    expect(krProgress('done', 0, 1, 1)).toBe(100);
+    expect(fmtKrValue('done', 1)).toBe('Đã xong');
+    expect(fmtKrValue('percent', 12.5)).toBe('12,5%');
   });
 });

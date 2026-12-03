@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import type { OkrConfidence, OkrMonthStatus } from './logic';
+import type { OkrConfidence, OkrKrKind, OkrMonthStatus } from './logic';
 
 // okr_* tables are not in the generated types yet; reads are RLS-scoped, writes go through okr_* RPCs.
 const db = supabase as any;
@@ -7,7 +7,7 @@ const db = supabase as any;
 export const okrErr = (e: unknown) => (e as { message?: string })?.message || 'Có lỗi xảy ra, vui lòng thử lại.';
 
 export interface OkrKeyResult {
-  id: string; objective_id: string; title: string; target: number; unit: string;
+  id: string; objective_id: string; title: string; kind: OkrKrKind; start_value: number; target: number; unit: string;
   current: number; confidence: OkrConfidence | null; final_pct: number | null; sort: number;
 }
 export interface OkrObjective {
@@ -28,7 +28,7 @@ const num = (v: unknown) => Number(v ?? 0);
 
 /** Reads one month; `userId` limits to one person, otherwise every row the actor may see (team view). */
 export async function readOkrMonth(month: string, userId: string | null): Promise<OkrMonthData> {
-  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,sort,key_results:okr_key_results(id,objective_id,title,target,unit,current,confidence,final_pct,sort)')
+  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,sort,key_results:okr_key_results(id,objective_id,title,kind,start_value,target,unit,current,confidence,final_pct,sort)')
     .eq('month', month).order('sort');
   let mq = db.from('okr_months').select('*').eq('month', month);
   if (userId) { oq = oq.eq('user_id', userId); mq = mq.eq('user_id', userId); }
@@ -38,7 +38,7 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
   const objectives: OkrObjective[] = (o.data ?? []).map((x: any) => ({
     ...x,
     key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => a.sort - b.sort)
-      .map((k: any) => ({ ...k, target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
+      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', start_value: num(k.start_value), target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
   }));
   const krIds = objectives.flatMap((x) => x.key_results.map((k) => k.id));
   let checkins: OkrCheckin[] = [];
@@ -62,7 +62,7 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
 };
 
 export const saveObjective = (p: { id: string | null; month: string; title: string; description: string;
-  krs: { id?: string; title: string; target: number; unit: string }[] }) =>
+  krs: { id?: string; title: string; kind: OkrKrKind; start: number; target: number; unit: string }[] }) =>
   rpc('okr_objective_save', { _id: p.id, _month: p.month, _title: p.title, _description: p.description, _krs: p.krs });
 
 export const deleteObjective = (id: string) => rpc('okr_objective_delete', { _id: id });
