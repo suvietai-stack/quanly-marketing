@@ -40,7 +40,7 @@ export async function centerPlanAccessRead(): Promise<CenterPlanAccess> {
   const { data, error } = await supabase.rpc('center_plan_access' as never);
   if (error) throw error;
   const result = data as unknown as Partial<CenterPlanAccess> | null;
-  return { b2b: result?.b2b === true, distribution: result?.distribution === true, showroom: result?.showroom === true };
+  return { b2b: result?.b2b === true, distribution: result?.distribution === true, showroom: result?.showroom === true, marketing: result?.marketing === true };
 }
 export function centerPlanAccessQuery(uid: string) {
   return queryOptions({
