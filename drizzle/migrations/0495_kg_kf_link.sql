@@ -292,6 +292,19 @@ BEGIN
       END LOOP;
     END IF;
   END LOOP;
+  -- Check-in tuần (tự đánh giá KG) bắt buộc: nhắc 18h Chủ nhật người có KG tháng này mà tuần này chưa check-in hết.
+  IF extract(isodow FROM d) = 7 AND tm >= '18:00' AND tm < '18:30' THEN
+    FOR u IN SELECT DISTINCT o.user_id id FROM public.okr_objectives o JOIN public.okr_months mo ON mo.user_id=o.user_id AND mo.month=o.month AND mo.status='open'
+        JOIN public.profiles p ON p.id=o.user_id AND p.status='Đang hoạt động'
+        WHERE o.month=date_trunc('month', d)::date AND NOT EXISTS (SELECT 1 FROM public.okr_reviews r WHERE r.objective_id=o.id AND r.week_start=date_trunc('week', d)::date)
+    LOOP
+      INSERT INTO public.notifications(recipient_id,kind,dedup_key,zalo_status,push_status,payload)
+      VALUES (u.id,'biz_k3_remind','okr:review:'||d||':'||u.id,'ineligible','pending',jsonb_build_object('module','k3','slot','review',
+        'title','Check-in tuần','message','Bạn chưa tự đánh giá check-in tuần cho Mục tiêu KG — hạn 20h hôm nay.','url','/okr'))
+      ON CONFLICT (dedup_key) DO NOTHING;
+      GET DIAGNOSTICS got = ROW_COUNT; n := n + got;
+    END LOOP;
+  END IF;
   IF n > 0 THEN
     SELECT token INTO tok FROM public.push_config WHERE id = 1;
     BEGIN
