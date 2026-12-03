@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { closeTiming, dayLabel, planTiming, sortItems } from './logic';
+import { closeTiming, dayLabel, planState, sortItems } from './logic';
 
 describe('3K hằng ngày', () => {
-  it('lập trước mốc là đúng hạn, sau mốc là muộn', () => {
+  it('trước 8h30 phải có việc, qua mốc chưa có là không lập kế hoạch', () => {
     const due = '2026-12-04T01:30:00Z'; // 08:30 VN
-    expect(planTiming(null, due)).toBe('none');
-    expect(planTiming('2026-12-03T14:00:00Z', due)).toBe('on_time');
-    expect(planTiming('2026-12-04T01:30:00Z', due)).toBe('on_time');
-    expect(planTiming('2026-12-04T01:31:00Z', due)).toBe('late');
+    const before = Date.parse('2026-12-04T01:00:00Z'), after = Date.parse('2026-12-04T03:00:00Z');
+    expect(planState(null, due, before)).toBe('pending');
+    expect(planState(null, due, after)).toBe('missed');
+    expect(planState('2026-12-03T14:00:00Z', due, after)).toBe('planned');
+    expect(planState('2026-12-04T01:30:00Z', due, after)).toBe('planned');
+    expect(planState('2026-12-04T01:31:00Z', due, after)).toBe('missed');
   });
   it('chốt sau 24h là chốt muộn', () => {
     const due = '2026-12-04T17:00:00Z'; // 24:00 VN ngày 04/12

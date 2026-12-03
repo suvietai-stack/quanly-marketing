@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowRightLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Lock, Pencil, Plus, Star, Trash2, Unlock } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Lock, Pencil, Plus, Star, Trash2, Unlock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,9 +12,11 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { KR_KINDS, addDays, fmtKrValue, vnToday, type OkrKrKind } from '@/lib/okr/logic';
 import { carryItems, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem } from '@/lib/k3d/api';
-import { PRIORITIES, PRIORITY_ORDER, closeTiming, dayLabel, hasUnit, needsStart, planTiming, sortItems, vnTime, type K3dPriority } from '@/lib/k3d/logic';
+import { CLOSE_STATUS, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, closeTiming, dayLabel, hasUnit, needsStart, planState, sortItems, vnTime, type K3dPriority } from '@/lib/k3d/logic';
+import { K3Guide, useGuideOnce } from './K3Guide';
+import { SHEET } from './sheet';
 
-export const SHEET = 'max-h-[90dvh] max-w-lg overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]';
+export { SHEET };
 const KIND_ORDER: OkrKrKind[] = ['done', 'increase', 'money', 'percent', 'decrease'];
 const KIND_SHORT: Record<OkrKrKind, string> = { done: 'Xong / Chưa', increase: 'Số lượng', money: 'Tiền', percent: 'Tỷ lệ %', decrease: 'Giảm xuống' };
 
@@ -30,6 +32,7 @@ export function K3Daily() {
   const [upd, setUpd] = useState<K3dItem | null>(null);
   const [closing, setClosing] = useState(false);
   const [carrying, setCarrying] = useState(false);
+  const [guide, setGuide] = useGuideOnce(uid);
   const day = q.data;
   const closed = !!day?.closed_at;
   const editable = !!day && !closed;
@@ -38,7 +41,10 @@ export function K3Daily() {
 
   return (
     <div className="space-y-3">
-      <DateNav date={date} today={today} min={addDays(today, -7)} max={addDays(today, 1)} onChange={setDate} />
+      <div className="flex gap-2">
+        <div className="min-w-0 flex-1"><DateNav date={date} today={today} min={addDays(today, -7)} max={addDays(today, 1)} onChange={setDate} /></div>
+        <Button variant="outline" className="h-auto shrink-0 rounded-2xl px-3 text-xs" onClick={() => setGuide(true)} aria-label="Hướng dẫn 3K"><BookOpen className="h-4 w-4 sm:mr-1" /><span className="max-sm:sr-only">3K là gì?</span></Button>
+      </div>
       {q.isPending && <p className="py-8 text-center text-sm text-muted-foreground">Đang tải 3K…</p>}
       {q.error && <div role="alert" className="rounded-xl border p-4 text-sm text-destructive">{k3dErr(q.error)} <Button variant="outline" size="sm" onClick={() => q.refetch()}>Thử lại</Button></div>}
       {day && <>
@@ -55,21 +61,22 @@ export function K3Daily() {
         )}
         <ItemList items={day.items} onPick={(i) => (editable ? (i.work_date > today ? setForm(i) : setUpd(i)) : undefined)} />
         {!day.items.length && <div className="rounded-2xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          {canAdd ? <>Chưa có việc nào. Lập trước <b>{vnTime(day.plan_due)}</b> để tính đúng hạn.</> : 'Ngày này không có việc.'}
+          {canAdd ? <>Chưa có việc nào. Lập kế hoạch trước <b>{vnTime(day.plan_due)}</b> — qua giờ này chưa lập sẽ tính <b>Không lập kế hoạch</b>.</> : 'Ngày này không có việc.'}
         </div>}
         <div className="sticky bottom-0 z-30 -mx-1 flex gap-2 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none">
           {closed ? <>
-            <div className="flex flex-1 items-center gap-2 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Đã chốt lúc {vnTime(day.closed_at!)}</div>
+            <div className="flex flex-1 items-center gap-2 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Đã chốt sổ lúc {vnTime(day.closed_at!)}</div>
             {Date.now() <= Date.parse(day.close_due) && <Button variant="outline" onClick={() => reopen.mutate()} disabled={reopen.isPending}><Unlock className="mr-1 h-4 w-4" />Mở lại</Button>}
           </> : <>
             {canAdd && <Button className="h-11 flex-1 md:flex-none" onClick={() => setForm('new')}><Plus className="mr-1 h-4 w-4" />Thêm việc</Button>}
-            {date <= today && day.items.length > 0 && <Button variant="outline" className="h-11 flex-1 md:flex-none" onClick={() => setClosing(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Chốt ngày</Button>}
+            {date <= today && day.items.length > 0 && <Button variant="outline" className="h-11 flex-1 md:flex-none" onClick={() => setClosing(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Chốt sổ</Button>}
           </>}
         </div>
       </>}
       {form && <ItemForm item={form === 'new' ? null : form} date={date} onClose={() => setForm(null)} onSaved={refresh} />}
       {upd && <UpdateSheet item={upd} onClose={() => setUpd(null)} onEdit={() => { setForm(upd); setUpd(null); }} onSaved={refresh} />}
       {closing && day && <CloseSheet day={day} onClose={() => setClosing(false)} onSaved={refresh} />}
+      {guide && <K3Guide onClose={() => setGuide(false)} />}
       {carrying && day && <CarrySheet items={day.carry} onClose={() => setCarrying(false)} onSaved={refresh} />}
     </div>
   );
@@ -86,9 +93,10 @@ export function DateNav({ date, today, min, max, onChange }: { date: string; tod
 }
 
 const TONE = { none: 'text-muted-foreground', on_time: 'text-emerald-700 dark:text-emerald-400', late: 'text-amber-700 dark:text-amber-400' };
+const PLAN_TONE = { pending: TONE.none, planned: TONE.on_time, missed: 'text-red-600 dark:text-red-400' };
 
 export function DayStatus({ day }: { day: K3dDay }) {
-  const plan = planTiming(day.first_planned_at, day.plan_due);
+  const plan = planState(day.first_planned_at, day.plan_due);
   const close = closeTiming(day.closed_at, day.close_due);
   const done = day.items.filter((i) => i.pct >= 100).length;
   const avg = day.items.length ? Math.round(day.items.reduce((s, i) => s + i.pct, 0) / day.items.length) : 0;
@@ -100,10 +108,10 @@ export function DayStatus({ day }: { day: K3dDay }) {
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', avg >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${avg}%` }} /></div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <p className={cn('flex items-center gap-1.5', TONE[plan])}><Clock className="h-3.5 w-3.5 shrink-0" />
-          {plan === 'none' ? `Hạn lập ${vnTime(day.plan_due)}` : `${plan === 'on_time' ? 'Lập đúng hạn' : 'Lập muộn'} · ${vnTime(day.first_planned_at!)}`}</p>
+        <p className={cn('flex items-center gap-1.5', PLAN_TONE[plan])}><Clock className="h-3.5 w-3.5 shrink-0" />
+          {plan === 'pending' ? `Lập trước ${vnTime(day.plan_due)}` : plan === 'planned' ? `${PLAN_STATE.planned} · ${vnTime(day.first_planned_at!)}` : PLAN_STATE.missed}</p>
         <p className={cn('flex items-center gap-1.5', TONE[close])}><Lock className="h-3.5 w-3.5 shrink-0" />
-          {close === 'none' ? 'Chốt trước 24:00' : `${close === 'on_time' ? 'Chốt đúng hạn' : 'Chốt muộn'} · ${vnTime(day.closed_at!)}`}</p>
+          {close === 'none' ? 'Tổng kết trước 24:00' : `${CLOSE_STATUS[close]} · ${vnTime(day.closed_at!)}`}</p>
       </div>
       {day.note && <p className="mt-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs"><b>Tổng kết:</b> {day.note}</p>}
     </div>
@@ -126,7 +134,7 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
                 <p className={cn('font-medium leading-snug', done && 'text-muted-foreground line-through decoration-1')}>{i.title}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.short}</span>
-                  {i.late_added && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">Lập sau 8h30</span>}
+                  {i.late_added && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">Phát sinh</span>}
                   {i.carried_from && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Từ hôm trước</span>}
                   {i.carried_to && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Đã chuyển sang ngày sau</span>}
                 </div>
@@ -179,13 +187,13 @@ function ItemForm({ item, date, onClose, onSaved }: { item: K3dItem | null; date
       <DialogContent className={SHEET}>
         <DialogHeader><DialogTitle>{item ? 'Sửa việc' : 'Thêm việc'}</DialogTitle><DialogDescription>Làm gì · đo bằng gì · ưu tiên mức nào</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) m.mutate(); }}>
-          <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì?</Label>
+          <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
             <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Viết 3 bài fanpage" className="h-11" /></div>
           <div className="space-y-1.5"><Label>Ưu tiên</Label>
             <Chips label="Ưu tiên" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((k) => ({ key: k, label: PRIORITIES[k].short, cls: PRIORITIES[k].chip + ' font-semibold' }))} />
             {priority === 'focus' && <p className="text-xs text-muted-foreground">Mỗi ngày chỉ 1 việc Trọng tâm — việc Trọng tâm cũ (nếu có) sẽ chuyển về Cao.</p>}
           </div>
-          <div className="space-y-1.5"><Label>Đo bằng gì?</Label>
+          <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
             <Chips label="Đo lường" value={kind} onChange={setKind} options={KIND_ORDER.map((k) => ({ key: k, label: KIND_SHORT[k] }))} />
             <p className="text-xs text-muted-foreground">{KR_KINDS[kind].hint}. {KR_KINDS[kind].example}</p>
           </div>
@@ -255,19 +263,19 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
 
 function CloseSheet({ day, onClose, onSaved }: { day: K3dDay; onClose: () => void; onSaved: () => void }) {
   const [note, setNote] = useState(day.note ?? '');
-  const m = useMutation({ mutationFn: () => closeDay(day.date, note), onSuccess: () => { toast.success('Đã chốt ngày'); onSaved(); onClose(); }, onError: (e) => toast.error(k3dErr(e)) });
+  const m = useMutation({ mutationFn: () => closeDay(day.date, note), onSuccess: () => { toast.success('Đã chốt sổ'); onSaved(); onClose(); }, onError: (e) => toast.error(k3dErr(e)) });
   const done = day.items.filter((i) => i.pct >= 100).length;
   const late = Date.now() > Date.parse(day.close_due);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
-        <DialogHeader><DialogTitle>Chốt ngày {dayLabel(day.date, day.today).toLowerCase()}</DialogTitle>
-          <DialogDescription>{done}/{day.items.length} việc xong. Kiểm tra lại kết quả từng việc trước khi chốt.</DialogDescription></DialogHeader>
-        {late && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">Đã qua 24h — ngày này sẽ ghi nhận <b>Chốt muộn</b>.</p>}
+        <DialogHeader><DialogTitle>Tổng kết & chốt sổ</DialogTitle>
+          <DialogDescription>{dayLabel(day.date, day.today)} · {done}/{day.items.length} việc xong. Kiểm tra lại kết quả từng việc trước khi chốt.</DialogDescription></DialogHeader>
+        {late && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">Đã qua 24h — ngày này sẽ ghi nhận <b>Tổng kết muộn</b>.</p>}
         <div className="space-y-1.5"><Label htmlFor="k3d-sum">Tổng kết ngày</Label>
           <Textarea id="k3d-sum" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Hôm nay làm được gì, vướng gì, mai làm gì (không bắt buộc)" /></div>
-        <p className="text-xs text-muted-foreground">Sau khi chốt không sửa được nữa. Có thể mở lại trước 24h nếu cần.</p>
-        <DialogFooter><Button className="h-11 w-full sm:w-auto" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Đang chốt…' : 'Chốt ngày'}</Button></DialogFooter>
+        <p className="text-xs text-muted-foreground">Sau khi chốt sổ không sửa được nữa. Có thể mở lại trước 24h nếu cần.</p>
+        <DialogFooter><Button className="h-11 w-full sm:w-auto" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Đang chốt…' : 'Chốt sổ'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

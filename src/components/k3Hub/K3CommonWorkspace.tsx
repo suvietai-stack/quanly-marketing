@@ -87,7 +87,7 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
   return <div className="min-w-0 space-y-5 pb-10">
     <PageHeader title={title} description={central
       ? 'Dashboard phân tích giờ lập · giờ tổng kết · đúng hạn / trễ hạn theo cơ cấu tổ chức'
-      : 'Lập việc trước 8h30 · Cập nhật kết quả · Chốt ngày trước 24h'} />
+      : 'Lập kế hoạch trước 8h30 · Nhập kết quả · Tổng kết trước 24h'} />
     {pending && <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Đang xác minh phạm vi 3K theo sơ đồ tổ chức…</div>}
     {error && <div role="alert" className="space-y-2 rounded-xl border p-4 text-sm text-destructive">
       Không tải được quyền 3K: {error.message}
