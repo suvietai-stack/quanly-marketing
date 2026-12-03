@@ -92,3 +92,6 @@ export const carryItems = (ids: string[]) => call<number>('k3d_item_carry', { _i
 export const closeDay = (date: string, note: string, vngb: { id: string; vn: string; gb: string }[]) =>
   call<void>('k3d_day_close', { _date: date, _note: note, _vngb: vngb });
 export const reopenDay = (date: string) => call<void>('k3d_day_reopen', { _date: date });
+
+/** Người dùng hiện tại thuộc Khối Marketing → form 3K Marketing ở mọi lối vào (kể cả 3K trung tâm). */
+export const isMarketing = () => call<boolean>('k3d_is_marketing', {});
