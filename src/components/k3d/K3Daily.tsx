@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
 import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf } from '@/lib/k3d/api';
-import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
+import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, KIND_ORDER, MKT_EXAMPLES, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
 import { MyMonth } from './K3Month';
 import { K3Guide, useGuideOnce } from './K3Guide';
 import { SHEET } from './sheet';
@@ -20,7 +20,8 @@ import { SHEET } from './sheet';
 export { SHEET };
 
 /** 3K của tôi: danh sách việc theo ngày. */
-export function K3Daily() {
+/** marketing: 3K của Khối Marketing — thêm cách đo Digital Marketing, chỉ số nhanh. Bộ phận khác giữ form cũ. */
+export function K3Daily({ marketing = false }: { marketing?: boolean }) {
   const uid = useAuth((s) => s.currentUserId) ?? '';
   const qc = useQueryClient();
   const today = vnToday();
@@ -73,7 +74,7 @@ export function K3Daily() {
         </div>
       </>}
       {day && date === today && <MyMonth />}
-      {form && <ItemForm item={form === 'new' ? null : form} date={date} krs={day?.krs ?? []} onClose={() => setForm(null)} onSaved={refresh} />}
+      {form && <ItemForm item={form === 'new' ? null : form} date={date} krs={day?.krs ?? []} marketing={marketing} onClose={() => setForm(null)} onSaved={refresh} />}
       {upd && <UpdateSheet item={upd} onClose={() => setUpd(null)} onEdit={() => { setForm(upd); setUpd(null); }} onSaved={refresh} />}
       {closing && day && <CloseSheet day={day} onClose={() => setClosing(false)} onSaved={refresh} />}
       {guide && <K3Guide onClose={() => setGuide(false)} />}
@@ -173,7 +174,7 @@ function Chips<T extends string>({ value, options, onChange, label, className }:
   );
 }
 
-function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null; date: string; krs: K3dKf[]; onClose: () => void; onSaved: () => void }) {
+function ItemForm({ item, date, krs, marketing, onClose, onSaved }: { item: K3dItem | null; date: string; krs: K3dKf[]; marketing: boolean; onClose: () => void; onSaved: () => void }) {
   const [krId, setKrId] = useState<string | null>(item?.kr_id ?? null);
   const kf = krs.find((k) => k.id === krId) ?? null;
   const [title, setTitle] = useState(item?.title ?? '');
@@ -221,6 +222,7 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
           </div>
           {kf ? <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">Đo bằng: <b>{KINDS[kind].icon} {KINDS[kind].label}</b>{unit ? ` · ${unit}` : ''} <span className="text-muted-foreground">— theo KF</span></p> :
           <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
+            {marketing ? <>
             <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5" aria-label="Chỉ số nhanh">
               <span className="shrink-0 self-center text-[11px] text-muted-foreground">Nhanh:</span>
               {QUICK_METRICS.map((q) => (
@@ -237,7 +239,7 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
                       <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
                         className={cn('rounded-xl border p-2 text-left transition-colors', kind === k ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:border-primary/40')}>
                         <span className="block text-[13px] font-medium leading-tight">{KINDS[k].icon} {k === 'max' ? 'Chi phí / Tối đa' : KINDS[k].label}</span>
-                        <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{KINDS[k].example}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{MKT_EXAMPLES[k] ?? KINDS[k].example}</span>
                       </button>
                     ))}
                   </div>
@@ -245,6 +247,17 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
               ))}
               {kind === 'decrease' && <p className="text-xs text-muted-foreground">Việc cũ đo kiểu “Giảm xuống” — nên đổi sang “Chi phí / Không vượt quá”.</p>}
             </div>
+            </> : (
+            <div role="radiogroup" aria-label="Đo lường" className="grid grid-cols-2 gap-1.5">
+              {KIND_ORDER.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  className={cn('rounded-xl border p-2 text-left transition-colors', kind === k ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:border-primary/40')}>
+                  <span className="block text-sm font-medium">{KINDS[k].icon} {KINDS[k].label}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{KINDS[k].example}</span>
+                </button>
+              ))}
+            </div>
+            )}
             <p className="text-xs text-muted-foreground">{KINDS[kind].hint}.</p>
           </div>}
           {kind === 'checklist' && <div className="space-y-1.5"><Label>Các bước</Label>
@@ -314,9 +327,9 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
             </div>
           )}
           {item.kind !== 'done' && item.kind !== 'checklist' && (
-            <div className="space-y-1.5"><Label htmlFor="k3d-val">{item.kind === 'budget' ? 'Đã chi' : item.kind === 'max' || item.kind === 'percent' || item.kind === 'ratio' ? 'Thực tế' : 'Đạt được'}{unitLabel}</Label>
+            <div className="space-y-1.5"><Label htmlFor="k3d-val">{item.kind === 'budget' ? 'Đã chi' : item.kind === 'max' || item.kind === 'ratio' ? 'Thực tế' : 'Đạt được'}{unitLabel}</Label>
               <Input id="k3d-val" autoFocus type="number" min={0} inputMode="decimal" step="any" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-lg" />
-              <p className="text-xs text-muted-foreground">{item.kind === 'budget' ? 'Nhập số tiền đã chi trong ngày — không vượt ngân sách là đạt.' : item.kind === 'max' ? 'Nhập số thực tế — không vượt mức tối đa là đạt.' : item.kind === 'percent' || item.kind === 'ratio' ? 'Nhập chỉ số mới nhất (lấy từ báo cáo, không ước lượng).' : 'Nhập tổng đạt được trong ngày (con số thật, không ước lượng).'}</p>
+              <p className="text-xs text-muted-foreground">{item.kind === 'budget' ? 'Nhập số tiền đã chi trong ngày — không vượt ngân sách là đạt.' : item.kind === 'max' ? 'Nhập số thực tế — không vượt mức tối đa là đạt.' : item.kind === 'ratio' ? 'Nhập chỉ số mới nhất (lấy từ báo cáo, không ước lượng).' : 'Nhập tổng đạt được trong ngày (con số thật, không ước lượng).'}</p>
             </div>
           )}
           <div className="space-y-1.5"><Label htmlFor="k3d-note">Ghi chú / vướng mắc</Label>
