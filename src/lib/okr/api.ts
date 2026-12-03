@@ -9,6 +9,7 @@ export const okrErr = (e: unknown) => (e as { message?: string })?.message || 'C
 export interface OkrKeyResult {
   id: string; objective_id: string; title: string; kind: OkrKrKind; is_focus: boolean; start_value: number; target: number; unit: string;
   current: number; confidence: OkrConfidence | null; final_pct: number | null; sort: number;
+  steps: { t: string; d: boolean }[] | null;
 }
 export interface OkrObjective {
   id: string; user_id: string; month: string; title: string; description: string | null; is_focus: boolean; sort: number;
@@ -34,7 +35,7 @@ const num = (v: unknown) => Number(v ?? 0);
 
 /** Reads one month; `userId` limits to one person, otherwise every row the actor may see (team view). */
 export async function readOkrMonth(month: string, userId: string | null): Promise<OkrMonthData> {
-  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,is_focus,sort,key_results:okr_key_results(id,objective_id,title,kind,is_focus,start_value,target,unit,current,confidence,final_pct,sort)')
+  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,is_focus,sort,key_results:okr_key_results(id,objective_id,title,kind,is_focus,start_value,target,unit,current,confidence,final_pct,sort,steps)')
     .eq('month', month).order('sort');
   let mq = db.from('okr_months').select('*').eq('month', month);
   if (userId) { oq = oq.eq('user_id', userId); mq = mq.eq('user_id', userId); }
@@ -44,7 +45,7 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
   const objectives: OkrObjective[] = (o.data ?? []).map((x: any) => ({
     ...x, is_focus: !!x.is_focus,
     key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => Number(!!b.is_focus) - Number(!!a.is_focus) || a.sort - b.sort)
-      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', is_focus: !!k.is_focus, start_value: num(k.start_value), target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
+      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', is_focus: !!k.is_focus, start_value: num(k.start_value), target: num(k.target), current: num(k.current), steps: Array.isArray(k.steps) ? k.steps : null, final_pct: k.final_pct == null ? null : num(k.final_pct) })),
   }));
   const krIds = objectives.flatMap((x) => x.key_results.map((k) => k.id));
   let checkins: OkrCheckin[] = [];
@@ -75,7 +76,7 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
 };
 
 export const saveObjective = (p: { id: string | null; month: string; title: string; description: string;
-  krs: { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: number; target: number; unit: string }[] }) =>
+  krs: { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: number; target: number; unit: string; steps?: string[] }[] }) =>
   rpc('okr_objective_save', { _id: p.id, _month: p.month, _title: p.title, _description: p.description, _krs: p.krs });
 
 export const setObjectiveFocus = (id: string, focus: boolean) => rpc('okr_objective_set_focus', { _id: id, _focus: focus });
@@ -97,3 +98,6 @@ export const leadReview = (id: string, note: string, discussed: boolean) => rpc(
 
 /** "Cập nhật số" của KF: Số lượng/Tiền nhập tổng hiện có (phần từ 3K hằng ngày tự cộng thêm); kiểu khác nhập thẳng. */
 export const setKrValue = (krId: string, value: number) => rpc('okr_kr_set_value', { _kr_id: krId, _value: value });
+
+/** KF checklist: tích từng bước (mảng true/false theo thứ tự bước). */
+export const checkKr = (krId: string, done: boolean[]) => rpc('okr_kr_check', { _kr_id: krId, _done: done });

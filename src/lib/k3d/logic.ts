@@ -78,27 +78,50 @@ export function dayCell(p: K3dPlanState, c: K3dCloseState): string {
 }
 export const WEEKDAYS = [{ v: 1, l: 'T2' }, { v: 2, l: 'T3' }, { v: 3, l: 'T4' }, { v: 4, l: 'T5' }, { v: 5, l: 'T6' }, { v: 6, l: 'T7' }, { v: 7, l: 'CN' }];
 
-/** Kiểu đo lường (KPI) — dùng chung cho mọi phòng ban. */
-export type K3dKind = 'done' | 'checklist' | 'increase' | 'money' | 'percent' | 'max' | 'decrease';
+/** Kiểu đo lường (KPI) — dùng chung cho 3K hằng ngày và Mục tiêu KG. 'decrease' chỉ giữ cho dữ liệu cũ. */
+export type K3dKind = 'done' | 'checklist' | 'increase' | 'money' | 'budget' | 'percent' | 'max' | 'ratio' | 'decrease';
 export const KINDS: Record<K3dKind, { label: string; icon: string; hint: string; example: string; target?: string }> = {
-  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa', example: 'Nộp báo cáo, gửi báo giá' },
-  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước nhỏ', example: 'Soạn → duyệt → gửi hồ sơ' },
-  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt ít nhất bao nhiêu', example: 'Gọi 30 khách, viết 3 bài', target: 'Chỉ tiêu' },
-  money: { label: 'Tiền', icon: '💰', hint: 'Đạt ít nhất số tiền', example: 'Doanh số 50.000.000 đ', target: 'Chỉ tiêu (đ)' },
-  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ', example: 'Tỷ lệ chốt ≥ 20%', target: 'Đạt ít nhất (%)' },
-  max: { label: 'Không vượt quá', icon: '⛔', hint: 'Càng ít càng tốt, không quá mức', example: 'Sai sót ≤ 2, xử lý ≤ 30 phút', target: 'Tối đa' },
+  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt ít nhất bao nhiêu — cộng dồn', example: '30 lead, 3 bài, 2 video', target: 'Chỉ tiêu' },
+  money: { label: 'Tiền', icon: '💰', hint: 'Đạt ít nhất số tiền — cộng dồn', example: 'Doanh thu 50.000.000 đ', target: 'Chỉ tiêu (đ)' },
+  budget: { label: 'Ngân sách tối đa', icon: '🧾', hint: 'Tiền chi không vượt ngân sách — cộng dồn', example: 'Chi ads ≤ 1.000.000 đ', target: 'Ngân sách tối đa (đ)' },
+  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ — lấy số mới nhất', example: 'CTR ≥ 2%, chốt ≥ 20%', target: 'Đạt ít nhất (%)' },
+  max: { label: 'Chi phí / Không vượt quá', icon: '🏷️', hint: 'Càng thấp càng tốt, không vượt mức — lấy số mới nhất', example: 'CPL ≤ 50.000 đ, lỗi ≤ 2', target: 'Tối đa' },
+  ratio: { label: 'Hệ số', icon: '✖️', hint: 'Đạt ít nhất hệ số — lấy số mới nhất', example: 'ROAS ≥ 3,5x', target: 'Đạt ít nhất (x)' },
+  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa', example: 'Nộp báo cáo, duyệt key visual' },
+  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước nhỏ', example: 'Brief → thiết kế → duyệt → đăng' },
   decrease: { label: 'Giảm xuống', icon: '📉', hint: 'Giảm từ mức hiện tại về mục tiêu', example: 'Tồn kho 120 → 100', target: 'Mục tiêu' },
 };
-export const KIND_ORDER: K3dKind[] = ['done', 'checklist', 'increase', 'money', 'percent', 'max', 'decrease'];
+/** Nhóm cách đo hiển thị trên form (không có 'decrease'). */
+export const KIND_GROUPS: { label: string; kinds: K3dKind[] }[] = [
+  { label: 'Cộng dồn', kinds: ['increase', 'money', 'budget'] },
+  { label: 'Chỉ số · lấy số mới nhất', kinds: ['percent', 'max', 'ratio'] },
+  { label: 'Hoàn thành', kinds: ['done', 'checklist'] },
+];
+export const KIND_ORDER: K3dKind[] = KIND_GROUPS.flatMap((g) => g.kinds);
+/** Cộng dồn vào KF: kết quả 3K hằng ngày tự cộng. */
+export const CUMULATIVE_KINDS: K3dKind[] = ['increase', 'money', 'budget'];
 export const needsStart = (k: K3dKind) => k === 'decrease';
 export const hasUnit = (k: K3dKind) => k === 'increase' || k === 'max' || k === 'decrease';
-export const UNIT_SUGGESTIONS = ['bài', 'cuộc gọi', 'khách', 'đơn', 'lead', 'video', 'hồ sơ', 'chứng từ', 'ứng viên', 'sản phẩm', 'lỗi', 'phút', 'giờ', 'điểm'];
+export const UNIT_SUGGESTIONS = ['lead', 'bài', 'video', 'lượt', 'đ', 'khách', 'đơn', 'cuộc gọi', 'ấn phẩm', 'từ khoá', 'hồ sơ', 'sản phẩm', 'lỗi', 'lần', 'phút', 'giờ'];
+/** Chỉ số nhanh Digital Marketing: bấm là tự chọn cách đo + đơn vị. */
+export const QUICK_METRICS: { label: string; kind: K3dKind; unit: string; title: string }[] = [
+  { label: 'Lead', kind: 'increase', unit: 'lead', title: 'Lead mới' },
+  { label: 'Bài đăng', kind: 'increase', unit: 'bài', title: 'Bài đăng' },
+  { label: 'Video', kind: 'increase', unit: 'video', title: 'Video đăng' },
+  { label: 'Reach', kind: 'increase', unit: 'lượt', title: 'Lượt tiếp cận' },
+  { label: 'CTR', kind: 'percent', unit: '', title: 'CTR quảng cáo' },
+  { label: 'CPL', kind: 'max', unit: 'đ', title: 'Chi phí mỗi lead (CPL)' },
+  { label: 'ROAS', kind: 'ratio', unit: '', title: 'ROAS' },
+  { label: 'Doanh thu', kind: 'money', unit: '', title: 'Doanh thu' },
+  { label: 'Ngân sách', kind: 'budget', unit: '', title: 'Ngân sách quảng cáo' },
+];
 
 const num = (v: number) => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 /** Một giá trị theo kiểu đo. */
 export function fmtValue(kind: K3dKind, v: number, unit?: string | null): string {
-  if (kind === 'money') return `${num(v)} đ`;
+  if (kind === 'money' || kind === 'budget') return `${num(v)} đ`;
   if (kind === 'percent') return `${num(v)}%`;
+  if (kind === 'ratio') return `${num(v)}x`;
   return unit ? `${num(v)} ${unit}` : num(v);
 }
 /** Kết quả ngắn gọn hiển thị trên thẻ việc. */
@@ -107,6 +130,7 @@ export function resultText(i: { kind: K3dKind; current: number; target: number; 
     case 'done': return i.current >= 1 ? 'Xong' : 'Chưa';
     case 'checklist': return `${num(i.current)}/${num(i.target)} bước`;
     case 'max': return i.result_at ? `${num(i.current)}/≤${fmtValue('max', i.target, i.unit)}` : `≤ ${fmtValue('max', i.target, i.unit)}`;
+    case 'budget': return i.result_at ? `${num(i.current)}/≤${fmtValue('budget', i.target)}` : `≤ ${fmtValue('budget', i.target)}`;
     case 'money': return `${num(i.current)}/${fmtValue('money', i.target)}`;
     default: return `${num(i.current)}/${fmtValue(i.kind, i.target, i.unit)}`;
   }
@@ -117,6 +141,7 @@ export function targetText(i: { kind: K3dKind; start_value: number; target: numb
     case 'done': return 'Xong / Chưa';
     case 'checklist': return `${num(i.target)} bước`;
     case 'max': return `Không vượt quá ${fmtValue('max', i.target, i.unit)}`;
+    case 'budget': return `Chi tối đa ${fmtValue('budget', i.target)}`;
     case 'decrease': return `${fmtValue('decrease', i.start_value, i.unit)} → ${fmtValue('decrease', i.target, i.unit)}`;
     default: return `Đạt ${fmtValue(i.kind, i.target, i.unit)}`;
   }

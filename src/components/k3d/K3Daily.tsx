@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
 import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf } from '@/lib/k3d/api';
-import { CLOSE_STATE, ITEM_STATUS, KINDS, KIND_ORDER, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
+import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
 import { MyMonth } from './K3Month';
 import { K3Guide, useGuideOnce } from './K3Guide';
 import { SHEET } from './sheet';
@@ -210,7 +210,7 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
                 {krs.filter((k) => k.objective === o).map((k) => <option key={k.id} value={k.id}>{k.is_focus ? '⭐ ' : ''}{k.title} ({fmtValue(k.kind, k.current, k.unit)} / {fmtValue(k.kind, k.target, k.unit)})</option>)}
               </optgroup>)}
             </select>
-            {kf && <p className="text-xs text-blue-700 dark:text-blue-400">Kết quả hôm nay sẽ tự cộng vào KF tháng{['increase', 'money'].includes(kf.kind) ? '' : ' (KF này cập nhật số trong Mục tiêu KG)'}.</p>}
+            {kf && <p className="text-xs text-blue-700 dark:text-blue-400">Kết quả hôm nay sẽ tự cộng vào KF tháng{CUMULATIVE_KINDS.includes(kf.kind) ? '' : ' (KF này cập nhật số trong Mục tiêu KG)'}.</p>}
           </div>}
           <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
             <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi 30 khách cũ khu vực Hà Nội" className="h-11" />
@@ -221,14 +221,29 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
           </div>
           {kf ? <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">Đo bằng: <b>{KINDS[kind].icon} {KINDS[kind].label}</b>{unit ? ` · ${unit}` : ''} <span className="text-muted-foreground">— theo KF</span></p> :
           <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
-            <div role="radiogroup" aria-label="Đo lường" className="grid grid-cols-2 gap-1.5">
-              {KIND_ORDER.map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  className={cn('rounded-xl border p-2 text-left transition-colors', kind === k ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:border-primary/40')}>
-                  <span className="block text-sm font-medium">{KINDS[k].icon} {KINDS[k].label}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">{KINDS[k].example}</span>
-                </button>
+            <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5" aria-label="Chỉ số nhanh">
+              <span className="shrink-0 self-center text-[11px] text-muted-foreground">Nhanh:</span>
+              {QUICK_METRICS.map((q) => (
+                <button key={q.label} type="button" className="min-h-8 shrink-0 rounded-full bg-muted px-2.5 text-xs font-medium hover:bg-primary/10"
+                  onClick={() => { setKind(q.kind); setUnit(q.unit); if (!title.trim()) setTitle(q.title); }}>{q.label}</button>
               ))}
+            </div>
+            <div role="radiogroup" aria-label="Đo lường" className="space-y-1.5">
+              {KIND_GROUPS.map((g) => (
+                <div key={g.label}>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</p>
+                  <div className={cn('grid gap-1.5', g.kinds.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+                    {g.kinds.map((k) => (
+                      <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                        className={cn('rounded-xl border p-2 text-left transition-colors', kind === k ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:border-primary/40')}>
+                        <span className="block text-[13px] font-medium leading-tight">{KINDS[k].icon} {k === 'max' ? 'Chi phí / Tối đa' : KINDS[k].label}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{KINDS[k].example}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {kind === 'decrease' && <p className="text-xs text-muted-foreground">Việc cũ đo kiểu “Giảm xuống” — nên đổi sang “Chi phí / Không vượt quá”.</p>}
             </div>
             <p className="text-xs text-muted-foreground">{KINDS[kind].hint}.</p>
           </div>}
@@ -264,14 +279,15 @@ function ItemForm({ item, date, krs, onClose, onSaved }: { item: K3dItem | null;
 }
 
 function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClose: () => void; onEdit: () => void; onSaved: () => void }) {
-  const [value, setValue] = useState(item.kind === 'max' && !item.result_at ? '' : String(item.current));
+  const capped = item.kind === 'max' || item.kind === 'budget';
+  const [value, setValue] = useState(capped && !item.result_at ? '' : String(item.current));
   const [note, setNote] = useState(item.note ?? '');
   const [ticks, setTicks] = useState<boolean[]>(item.steps.map((x) => !!x.d));
   const done = () => { toast.success('Đã cập nhật'); onSaved(); onClose(); };
   const m = useMutation({ mutationFn: (v: number) => updateItem(item.id, v, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
   const chk = useMutation({ mutationFn: () => checkItem(item.id, ticks, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
   const p = PRIORITIES[item.priority];
-  const unitLabel = item.unit ? ` (${item.unit})` : item.kind === 'money' ? ' (đ)' : item.kind === 'percent' ? ' (%)' : '';
+  const unitLabel = item.unit ? ` (${item.unit})` : item.kind === 'money' || item.kind === 'budget' ? ' (đ)' : item.kind === 'percent' ? ' (%)' : item.kind === 'ratio' ? ' (x)' : '';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
@@ -298,9 +314,9 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
             </div>
           )}
           {item.kind !== 'done' && item.kind !== 'checklist' && (
-            <div className="space-y-1.5"><Label htmlFor="k3d-val">{item.kind === 'max' ? 'Thực tế' : 'Đạt được'}{unitLabel}</Label>
+            <div className="space-y-1.5"><Label htmlFor="k3d-val">{item.kind === 'budget' ? 'Đã chi' : item.kind === 'max' || item.kind === 'percent' || item.kind === 'ratio' ? 'Thực tế' : 'Đạt được'}{unitLabel}</Label>
               <Input id="k3d-val" autoFocus type="number" min={0} inputMode="decimal" step="any" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-lg" />
-              <p className="text-xs text-muted-foreground">{item.kind === 'max' ? 'Nhập số thực tế trong ngày — không vượt mức tối đa là đạt.' : 'Nhập tổng đạt được trong ngày (con số thật, không ước lượng).'}</p>
+              <p className="text-xs text-muted-foreground">{item.kind === 'budget' ? 'Nhập số tiền đã chi trong ngày — không vượt ngân sách là đạt.' : item.kind === 'max' ? 'Nhập số thực tế — không vượt mức tối đa là đạt.' : item.kind === 'percent' || item.kind === 'ratio' ? 'Nhập chỉ số mới nhất (lấy từ báo cáo, không ước lượng).' : 'Nhập tổng đạt được trong ngày (con số thật, không ước lượng).'}</p>
             </div>
           )}
           <div className="space-y-1.5"><Label htmlFor="k3d-note">Ghi chú / vướng mắc</Label>
