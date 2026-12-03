@@ -10,15 +10,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { KR_KINDS, addDays, fmtKrValue, vnToday, type OkrKrKind } from '@/lib/okr/logic';
-import { carryItems, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem } from '@/lib/k3d/api';
-import { CLOSE_STATUS, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, closeTiming, dayLabel, hasUnit, needsStart, planState, sortItems, vnTime, type K3dPriority } from '@/lib/k3d/logic';
+import { addDays, vnToday } from '@/lib/okr/logic';
+import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem } from '@/lib/k3d/api';
+import { CLOSE_STATUS, KINDS, KIND_ORDER, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeTiming, dayLabel, hasUnit, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
 import { K3Guide, useGuideOnce } from './K3Guide';
 import { SHEET } from './sheet';
 
 export { SHEET };
-const KIND_ORDER: OkrKrKind[] = ['done', 'increase', 'money', 'percent', 'decrease'];
-const KIND_SHORT: Record<OkrKrKind, string> = { done: 'Xong / Chưa', increase: 'Số lượng', money: 'Tiền', percent: 'Tỷ lệ %', decrease: 'Giảm xuống' };
 
 /** 3K của tôi: danh sách việc theo ngày. */
 export function K3Daily() {
@@ -142,7 +140,7 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
               </div>
               <div className="w-20 shrink-0 text-right">
                 <p className="text-xs font-semibold tabular-nums">{i.kind === 'done' ? (done ? 'Xong' : 'Chưa') : `${Math.round(i.pct)}%`}</p>
-                {i.kind !== 'done' && <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">{fmtKrValue(i.kind, i.current, '')}/{fmtKrValue(i.kind, i.target, i.unit ?? '')}</p>}
+                {i.kind !== 'done' && <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">{resultText(i)}</p>}
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', done ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${i.pct}%` }} /></div>
               </div>
             </div>
@@ -169,38 +167,60 @@ function Chips<T extends string>({ value, options, onChange, label, className }:
 function ItemForm({ item, date, onClose, onSaved }: { item: K3dItem | null; date: string; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [priority, setPriority] = useState<K3dPriority>(item?.priority ?? 'medium');
-  const [kind, setKind] = useState<OkrKrKind>(item?.kind ?? 'done');
+  const [kind, setKind] = useState<K3dKind>(item?.kind ?? 'done');
   const [start, setStart] = useState(item && needsStart(item.kind) ? String(item.start_value) : '');
-  const [target, setTarget] = useState(item && item.kind !== 'done' ? String(item.target) : '');
+  const [target, setTarget] = useState(item && item.kind !== 'done' && item.kind !== 'checklist' ? String(item.target) : '');
   const [unit, setUnit] = useState(item?.unit ?? '');
+  const [steps, setSteps] = useState<string[]>(item?.steps.length ? item.steps.map((x) => x.t) : ['', '']);
   const [confirmDel, setConfirmDel] = useState(false);
+  const cleanSteps = steps.map((x) => x.trim()).filter(Boolean);
   const m = useMutation({
-    mutationFn: () => saveItem({ id: item?.id ?? null, date, title, kind, priority, unit,
-      start: needsStart(kind) ? Number(start) : 0, target: kind === 'done' ? null : Number(target) }),
+    mutationFn: () => saveItem({ id: item?.id ?? null, date, title, kind, priority, unit, steps: cleanSteps,
+      start: needsStart(kind) ? Number(start) : 0, target: kind === 'done' || kind === 'checklist' ? null : Number(target) }),
     onSuccess: () => { toast.success(item ? 'Đã lưu việc' : 'Đã thêm việc'); onSaved(); onClose(); },
     onError: (e) => toast.error(k3dErr(e)),
   });
   const del = useMutation({ mutationFn: () => deleteItem(item!.id), onSuccess: () => { toast.success('Đã xoá việc'); onSaved(); onClose(); }, onError: (e) => toast.error(k3dErr(e)) });
-  const valid = title.trim().length > 0 && (kind === 'done' || (target.trim() !== '' && (!needsStart(kind) || start.trim() !== '')));
+  const valid = title.trim().length > 0 && (kind === 'done' || (kind === 'checklist' ? cleanSteps.length > 0 && cleanSteps.length <= 20
+    : target.trim() !== '' && (!needsStart(kind) || start.trim() !== '')));
+  const setStep = (i: number, v: string) => setSteps((s) => s.map((x, j) => (j === i ? v : x)));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
         <DialogHeader><DialogTitle>{item ? 'Sửa việc' : 'Thêm việc'}</DialogTitle><DialogDescription>Làm gì · đo bằng gì · ưu tiên mức nào</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) m.mutate(); }}>
           <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
-            <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Viết 3 bài fanpage" className="h-11" /></div>
+            <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi điện chăm sóc khách cũ" className="h-11" /></div>
           <div className="space-y-1.5"><Label>Ưu tiên</Label>
             <Chips label="Ưu tiên" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((k) => ({ key: k, label: PRIORITIES[k].short, cls: PRIORITIES[k].chip + ' font-semibold' }))} />
             {priority === 'focus' && <p className="text-xs text-muted-foreground">Mỗi ngày chỉ 1 việc Trọng tâm — việc Trọng tâm cũ (nếu có) sẽ chuyển về Cao.</p>}
           </div>
           <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
-            <Chips label="Đo lường" value={kind} onChange={setKind} options={KIND_ORDER.map((k) => ({ key: k, label: KIND_SHORT[k] }))} />
-            <p className="text-xs text-muted-foreground">{KR_KINDS[kind].hint}. {KR_KINDS[kind].example}</p>
+            <div role="radiogroup" aria-label="Đo lường" className="grid grid-cols-2 gap-1.5">
+              {KIND_ORDER.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  className={cn('rounded-xl border p-2 text-left transition-colors', kind === k ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:border-primary/40')}>
+                  <span className="block text-sm font-medium">{KINDS[k].icon} {KINDS[k].label}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{KINDS[k].example}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{KINDS[kind].hint}.</p>
           </div>
-          {kind !== 'done' && <div className="grid grid-cols-2 gap-2">
-            {needsStart(kind) && <div className="space-y-1.5"><Label htmlFor="k3d-start">Bắt đầu</Label><Input id="k3d-start" inputMode="decimal" type="number" step="any" value={start} onChange={(e) => setStart(e.target.value)} className="h-11" /></div>}
-            <div className="space-y-1.5"><Label htmlFor="k3d-target">{kind === 'money' ? 'Chỉ tiêu (đ)' : kind === 'percent' ? 'Mục tiêu (%)' : 'Chỉ tiêu'}</Label><Input id="k3d-target" inputMode="decimal" type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} className="h-11" /></div>
-            {hasUnit(kind) && <div className="space-y-1.5"><Label htmlFor="k3d-unit">Đơn vị</Label><Input id="k3d-unit" value={unit} maxLength={40} placeholder="bài, khách…" onChange={(e) => setUnit(e.target.value)} className="h-11" /></div>}
+          {kind === 'checklist' && <div className="space-y-1.5"><Label>Các bước</Label>
+            {steps.map((x, i) => (
+              <div key={i} className="flex gap-1.5">
+                <Input value={x} maxLength={200} onChange={(e) => setStep(i, e.target.value)} placeholder={`Bước ${i + 1}`} className="h-10" aria-label={`Bước ${i + 1}`} />
+                {steps.length > 1 && <Button type="button" variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label="Bỏ bước" onClick={() => setSteps((s) => s.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>}
+              </div>
+            ))}
+            {steps.length < 20 && <Button type="button" variant="outline" size="sm" onClick={() => setSteps((s) => [...s, ''])}><Plus className="mr-1 h-4 w-4" />Thêm bước</Button>}
+          </div>}
+          {kind !== 'done' && kind !== 'checklist' && <div className="grid grid-cols-2 gap-2">
+            {needsStart(kind) && <div className="space-y-1.5"><Label htmlFor="k3d-start">Hiện tại</Label><Input id="k3d-start" inputMode="decimal" type="number" step="any" value={start} onChange={(e) => setStart(e.target.value)} className="h-11" /></div>}
+            <div className="space-y-1.5"><Label htmlFor="k3d-target">{KINDS[kind].target}</Label><Input id="k3d-target" inputMode="decimal" type="number" min={0} step="any" value={target} onChange={(e) => setTarget(e.target.value)} className="h-11" /></div>
+            {hasUnit(kind) && <div className="space-y-1.5"><Label htmlFor="k3d-unit">Đơn vị</Label><Input id="k3d-unit" list="k3d-units" value={unit} maxLength={40} placeholder="bài, khách, lỗi…" onChange={(e) => setUnit(e.target.value)} className="h-11" />
+              <datalist id="k3d-units">{UNIT_SUGGESTIONS.map((u) => <option key={u} value={u} />)}</datalist></div>}
           </div>}
           <DialogFooter className="gap-2 max-md:flex-row">
             {item && <Button type="button" variant="ghost" className="text-destructive max-md:flex-1" onClick={() => setConfirmDel(true)}><Trash2 className="mr-1 h-4 w-4" />Xoá</Button>}
@@ -219,32 +239,43 @@ function ItemForm({ item, date, onClose, onSaved }: { item: K3dItem | null; date
 }
 
 function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClose: () => void; onEdit: () => void; onSaved: () => void }) {
-  const [value, setValue] = useState(String(item.current));
+  const [value, setValue] = useState(item.kind === 'max' && !item.result_at ? '' : String(item.current));
   const [note, setNote] = useState(item.note ?? '');
-  const m = useMutation({
-    mutationFn: (v: number) => updateItem(item.id, v, note),
-    onSuccess: () => { toast.success('Đã cập nhật'); onSaved(); onClose(); },
-    onError: (e) => toast.error(k3dErr(e)),
-  });
+  const [ticks, setTicks] = useState<boolean[]>(item.steps.map((x) => !!x.d));
+  const done = () => { toast.success('Đã cập nhật'); onSaved(); onClose(); };
+  const m = useMutation({ mutationFn: (v: number) => updateItem(item.id, v, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
+  const chk = useMutation({ mutationFn: () => checkItem(item.id, ticks, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
   const p = PRIORITIES[item.priority];
+  const unitLabel = item.unit ? ` (${item.unit})` : item.kind === 'money' ? ' (đ)' : item.kind === 'percent' ? ' (%)' : '';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
         <DialogHeader>
           <DialogTitle className="pr-6 text-left leading-snug">{item.title}</DialogTitle>
           <DialogDescription className="text-left"><span className={cn('mr-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.short}</span>
-            {item.kind === 'done' ? 'Xong / Chưa' : `Mục tiêu ${fmtKrValue(item.kind, item.target, item.unit ?? '')}`}</DialogDescription>
+            {KINDS[item.kind].icon} {targetText(item)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          {item.kind === 'done' ? (
+          {item.kind === 'done' && (
             <div className="grid grid-cols-2 gap-2">
               <Button variant={item.current >= 1 ? 'outline' : 'secondary'} className="h-12" disabled={m.isPending} onClick={() => m.mutate(0)}><Circle className="mr-1 h-4 w-4" />Chưa xong</Button>
               <Button className="h-12 bg-emerald-600 hover:bg-emerald-700" disabled={m.isPending} onClick={() => m.mutate(1)}><CheckCircle2 className="mr-1 h-4 w-4" />Đã xong</Button>
             </div>
-          ) : (
-            <div className="space-y-1.5"><Label htmlFor="k3d-val">Đạt được{item.unit ? ` (${item.unit})` : item.kind === 'money' ? ' (đ)' : item.kind === 'percent' ? ' (%)' : ''}</Label>
-              <Input id="k3d-val" autoFocus type="number" inputMode="decimal" step="any" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-lg" />
-              <p className="text-xs text-muted-foreground">Nhập tổng đạt được trong ngày (không cộng dồn). {needsStart(item.kind) ? `Bắt đầu ${fmtKrValue(item.kind, item.start_value, item.unit ?? '')} → mục tiêu ${fmtKrValue(item.kind, item.target, item.unit ?? '')}.` : ''}</p>
+          )}
+          {item.kind === 'checklist' && (
+            <div className="space-y-1.5">
+              {item.steps.map((x, i) => (
+                <label key={i} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2">
+                  <input type="checkbox" className="h-5 w-5" checked={ticks[i]} onChange={() => setTicks((t) => t.map((v, j) => (j === i ? !v : v)))} />
+                  <span className={cn('text-sm', ticks[i] && 'text-muted-foreground line-through')}>{x.t}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {item.kind !== 'done' && item.kind !== 'checklist' && (
+            <div className="space-y-1.5"><Label htmlFor="k3d-val">{item.kind === 'max' ? 'Thực tế' : 'Đạt được'}{unitLabel}</Label>
+              <Input id="k3d-val" autoFocus type="number" min={0} inputMode="decimal" step="any" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-lg" />
+              <p className="text-xs text-muted-foreground">{item.kind === 'max' ? 'Nhập số thực tế trong ngày — không vượt mức tối đa là đạt.' : 'Nhập tổng đạt được trong ngày (con số thật, không ước lượng).'}</p>
             </div>
           )}
           <div className="space-y-1.5"><Label htmlFor="k3d-note">Ghi chú / vướng mắc</Label>
@@ -252,9 +283,11 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
         </div>
         <DialogFooter className="gap-2 max-md:flex-row">
           <Button variant="ghost" className="max-md:flex-1" onClick={onEdit}><Pencil className="mr-1 h-4 w-4" />Sửa việc</Button>
-          {item.kind !== 'done'
-            ? <Button className="h-11 max-md:flex-[2]" disabled={value.trim() === '' || m.isPending} onClick={() => m.mutate(Number(value))}>{m.isPending ? 'Đang lưu…' : 'Lưu kết quả'}</Button>
-            : <Button variant="outline" className="h-11 max-md:flex-[2]" disabled={m.isPending} onClick={() => m.mutate(item.current)}>Lưu ghi chú</Button>}
+          {item.kind === 'checklist'
+            ? <Button className="h-11 max-md:flex-[2]" disabled={chk.isPending} onClick={() => chk.mutate()}>{chk.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
+            : item.kind !== 'done'
+              ? <Button className="h-11 max-md:flex-[2]" disabled={value.trim() === '' || m.isPending} onClick={() => m.mutate(Number(value))}>{m.isPending ? 'Đang lưu…' : 'Lưu kết quả'}</Button>
+              : <Button variant="outline" className="h-11 max-md:flex-[2]" disabled={m.isPending} onClick={() => m.mutate(item.current)}>Lưu ghi chú</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
