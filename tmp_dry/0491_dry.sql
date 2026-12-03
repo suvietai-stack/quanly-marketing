@@ -87,23 +87,23 @@ $$;
 -- Đọc 1 ngày: của chính mình, hoặc của nhân viên trong phạm vi quản lý (_unit bắt buộc khi xem người khác).
 CREATE OR REPLACE FUNCTION public.k3d_day_read(_user uuid, _date date, _unit text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
-DECLARE uid uuid := auth.uid(); target uuid := coalesce(_user, auth.uid()); dd public.k3d_days; t date := private.k3d_today();
+DECLARE uid uuid := auth.uid(); who uuid := coalesce(_user, auth.uid()); dd public.k3d_days; t date := private.k3d_today();
 BEGIN
   IF uid IS NULL OR NOT private.is_active(uid) THEN RAISE EXCEPTION 'Cần đăng nhập.' USING ERRCODE='42501'; END IF;
   IF _date IS NULL OR _date < DATE '2026-01-01' OR _date > t + 31 THEN RAISE EXCEPTION 'Ngày không hợp lệ.'; END IF;
-  IF target = uid THEN PERFORM private.k3d_require_user(uid);
-  ELSIF _unit IS NULL OR NOT private.k3hub_can_view(uid, target, _unit, _date) THEN
+  IF who = uid THEN PERFORM private.k3d_require_user(uid);
+  ELSIF _unit IS NULL OR NOT private.k3hub_can_view(uid, who, _unit, _date) THEN
     RAISE EXCEPTION 'Bạn không có quyền xem 3K của người này.' USING ERRCODE='42501'; END IF;
-  SELECT * INTO dd FROM public.k3d_days WHERE user_id=target AND work_date=_date;
+  SELECT * INTO dd FROM public.k3d_days WHERE user_id=who AND work_date=_date;
   RETURN jsonb_build_object(
-    'user_id',target,'date',_date,'today',t,'server_now',now(),'own',target=uid,
-    'full_name',(SELECT full_name FROM public.profiles WHERE id=target),
+    'user_id',who,'date',_date,'today',t,'server_now',now(),'own',who=uid,
+    'full_name',(SELECT full_name FROM public.profiles WHERE id=who),
     'plan_due',private.k3d_plan_due(_date),'close_due',private.k3d_close_due(_date),
     'first_planned_at',dd.first_planned_at,'closed_at',dd.closed_at,'note',dd.note,
     'items',coalesce((SELECT jsonb_agg(private.k3d_item_json(i) ORDER BY
         array_position(ARRAY['focus','high','medium','low'],i.priority), i.created_at)
-      FROM public.k3d_items i WHERE i.user_id=target AND i.work_date=_date),'[]'::jsonb),
-    'carry',CASE WHEN target=uid AND _date=t THEN coalesce((SELECT jsonb_agg(private.k3d_item_json(i) ORDER BY i.work_date DESC, i.created_at)
+      FROM public.k3d_items i WHERE i.user_id=who AND i.work_date=_date),'[]'::jsonb),
+    'carry',CASE WHEN who=uid AND _date=t THEN coalesce((SELECT jsonb_agg(private.k3d_item_json(i) ORDER BY i.work_date DESC, i.created_at)
       FROM public.k3d_items i WHERE i.user_id=uid AND i.work_date < t AND i.work_date >= t - 7
         AND i.carried_to IS NULL AND private.k3d_pct(i) < 100),'[]'::jsonb) ELSE '[]'::jsonb END);
 END $$;
@@ -111,7 +111,7 @@ END $$;
 CREATE OR REPLACE FUNCTION public.k3d_item_save(_id uuid, _date date, _title text, _kind text, _start numeric,
   _target numeric, _unit text, _priority text)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
-DECLARE uid uuid := auth.uid(); t date := private.k3d_today(); old public.k3d_items; d date; nid uuid;
+DECLARE uid uuid := auth.uid(); t date := private.k3d_today(); prev public.k3d_items; d date; nid uuid;
   k text := coalesce(_kind,'done'); st numeric := coalesce(_start,0); tg numeric := _target;
   pr text := coalesce(_priority,'medium');
 BEGIN
@@ -127,9 +127,9 @@ BEGIN
     d := coalesce(_date, t);
     IF d < t OR d > t + 1 THEN RAISE EXCEPTION 'Chỉ lập việc cho hôm nay hoặc ngày mai.'; END IF;
   ELSE
-    SELECT * INTO old FROM public.k3d_items WHERE id=_id AND user_id=uid FOR UPDATE;
-    IF old.id IS NULL THEN RAISE EXCEPTION 'Không tìm thấy việc.'; END IF;
-    d := old.work_date;
+    SELECT * INTO prev FROM public.k3d_items WHERE id=_id AND user_id=uid FOR UPDATE;
+    IF prev.id IS NULL THEN RAISE EXCEPTION 'Không tìm thấy việc.'; END IF;
+    d := prev.work_date;
   END IF;
   PERFORM private.k3d_assert_open(uid, d);
   IF pr = 'focus' THEN
@@ -147,8 +147,8 @@ BEGIN
     RETURN nid;
   END IF;
   UPDATE public.k3d_items SET title=btrim(_title), kind=k, start_value=st, target=tg,
-    current=CASE WHEN old.kind=k AND old.start_value=st THEN
-      CASE WHEN k='done' THEN least(greatest(old.current,0),1) ELSE old.current END ELSE st END,
+    current=CASE WHEN prev.kind=k AND prev.start_value=st THEN
+      CASE WHEN k='done' THEN least(greatest(prev.current,0),1) ELSE prev.current END ELSE st END,
     unit=CASE WHEN k IN ('increase','decrease') THEN nullif(btrim(coalesce(_unit,'')),'') END,
     priority=pr, updated_at=now() WHERE id=_id;
   RETURN _id;
