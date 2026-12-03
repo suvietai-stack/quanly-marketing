@@ -1,20 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { closeTiming, dayLabel, planState, sortItems } from './logic';
+import { closeState, dayCell, dayLabel, itemStatus, planState, sortItems } from './logic';
 
 describe('3K hằng ngày', () => {
-  it('trước 8h30 phải có việc, qua mốc chưa có là không lập kế hoạch', () => {
+  it('trước 8h30 phải có việc, qua mốc chưa có là không lập kế hoạch; ngày nghỉ không tính', () => {
     const due = '2026-12-04T01:30:00Z'; // 08:30 VN
     const before = Date.parse('2026-12-04T01:00:00Z'), after = Date.parse('2026-12-04T03:00:00Z');
-    expect(planState(null, due, before)).toBe('pending');
-    expect(planState(null, due, after)).toBe('missed');
-    expect(planState('2026-12-03T14:00:00Z', due, after)).toBe('planned');
-    expect(planState('2026-12-04T01:30:00Z', due, after)).toBe('planned');
-    expect(planState('2026-12-04T01:31:00Z', due, after)).toBe('missed');
+    expect(planState(null, due, true, before)).toBe('pending');
+    expect(planState(null, due, true, after)).toBe('missed');
+    expect(planState(null, due, false, after)).toBe('off');
+    expect(planState('2026-12-03T14:00:00Z', due, true, after)).toBe('planned');
+    expect(planState('2026-12-04T01:31:00Z', due, true, after)).toBe('missed');
   });
-  it('chốt sau 24h là chốt muộn', () => {
-    const due = '2026-12-04T17:00:00Z'; // 24:00 VN ngày 04/12
-    expect(closeTiming('2026-12-04T16:59:00Z', due)).toBe('on_time');
-    expect(closeTiming('2026-12-04T17:05:00Z', due)).toBe('late');
+  it('tổng kết: đúng hạn / muộn / không tổng kết', () => {
+    const due = '2026-12-04T17:00:00Z';
+    expect(closeState('2026-12-04T16:59:00Z', due)).toBe('on_time');
+    expect(closeState('2026-12-04T17:05:00Z', due)).toBe('late');
+    expect(closeState(null, due, true, Date.parse('2026-12-04T18:00:00Z'))).toBe('missing');
+    expect(closeState(null, due, true, Date.parse('2026-12-04T10:00:00Z'))).toBe('pending');
+  });
+  it('trạng thái việc và ô lịch', () => {
+    expect(itemStatus({ kind: 'increase', pct: 120, current: 12, start_value: 0 })).toBe('over');
+    expect(itemStatus({ kind: 'increase', pct: 0, current: 0, start_value: 0 })).toBe('todo');
+    expect(itemStatus({ kind: 'max', pct: 100, current: 1, start_value: 0, result_at: 'x' })).toBe('pass');
+    expect(dayCell('planned', 'on_time')).toContain('emerald-500');
+    expect(dayCell('missed', 'missing')).toContain('red-500');
   });
   it('xếp Trọng tâm > Cao > Vừa > Thấp, cùng mức theo giờ tạo', () => {
     const r = sortItems([

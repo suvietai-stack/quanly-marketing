@@ -21,17 +21,27 @@ const K = [
   { k: 'KPI', name: 'Con số đo KF', text: 'Cách đo xem KF đạt hay chưa: Xong/Chưa, Checklist, Số lượng, Tiền, Tỷ lệ %, Không vượt quá, Giảm xuống.', ex: '30 cuộc gọi', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
 ];
 const STEPS = [
-  ['Trước 8h30', 'Lập kế hoạch: liệt kê các việc (KF) hôm nay, mỗi việc có KPI. Chọn 1 việc ⭐ Trọng tâm. Bắt buộc.'],
+  ['Trước 8h30', 'Lập kế hoạch: liệt kê các việc (KF) hôm nay, mỗi việc có KPI. Chọn 1–3 việc ⭐ Trọng tâm (mũi khoan). Bắt buộc.'],
   ['Trong ngày', 'Có việc mới thì thêm — hệ thống tự gắn nhãn Phát sinh.'],
-  ['Cuối ngày', 'Bấm từng việc, nhập kết quả thực tế (con số thật, không ước lượng). Hệ thống tự tính %.'],
-  ['Trước 24h', 'Tổng kết & chốt sổ. Việc chưa xong có thể chuyển sang hôm sau.'],
+  ['Cuối ngày', 'Bấm từng việc, nhập kết quả thực tế (con số thật, không ước lượng). Hệ thống tự tính % — vượt chỉ tiêu được ghi nhận.'],
+  ['Trước 24h', 'Tổng kết & chốt sổ. Việc chưa đạt phải ghi VNGB: Vấn đề – Nguyên nhân và Giải pháp. Việc chưa xong có thể chuyển sang hôm sau.'],
+];
+const NAMING = [
+  ['Gọi data', 'Gọi 30 data mới'],
+  ['Xuất hoá đơn', 'Xuất hoá đơn ngày 23/08'],
+  ['Thu bill', 'Thu 5 bill quá hạn'],
+  ['Quay video', 'Quay 2 video sản phẩm mới'],
+  ['Làm báo cáo', 'Nộp báo cáo doanh thu tuần cho trưởng phòng'],
 ];
 const TERMS = [
   ['Đã lập kế hoạch', 'Có ít nhất 1 việc lập trước 8h30.'],
   ['Không lập kế hoạch', 'Qua 8h30 vẫn chưa có việc nào.'],
   ['Phát sinh', 'Việc thêm sau 8h30.'],
-  ['Đã tổng kết', 'Chốt sổ trước 24h.'],
-  ['Tổng kết muộn', 'Chốt sổ sau 24h.'],
+  ['Đã tổng kết', 'Chốt sổ trước hạn (mặc định 24h).'],
+  ['Tổng kết muộn', 'Chốt sổ sau hạn.'],
+  ['Không tổng kết', 'Quá hạn mà không chốt sổ.'],
+  ['Ngày nghỉ', 'Chủ nhật (hoặc theo lịch phòng) và ngày nghỉ phép đã duyệt — không tính.'],
+  ['Điểm kỷ luật', 'Tỷ lệ ngày lập kế hoạch và tổng kết đúng hạn trong tháng.'],
 ];
 
 export function K3Guide({ onClose }: { onClose: () => void }) {
@@ -63,7 +73,13 @@ export function K3Guide({ onClose }: { onClose: () => void }) {
           </div>
           <div className="space-y-1.5">
             <p className="font-semibold">Mức ưu tiên</p>
-            <p className="text-muted-foreground"><b className="text-violet-600">⭐ Trọng tâm</b> (1 việc/ngày, quan trọng nhất) › <b className="text-red-600">Cao</b> › <b className="text-amber-600">Vừa</b> › <b className="text-slate-500">Thấp</b></p>
+            <p className="text-muted-foreground"><b className="text-violet-600">⭐ Trọng tâm</b> (1–3 việc/ngày, mũi khoan) › <b className="text-red-600">Cao</b> › <b className="text-amber-600">Vừa</b> › <b className="text-slate-500">Thấp</b></p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-semibold">Đặt tên việc đúng</p>
+            <ul className="space-y-1 text-xs">
+              {NAMING.map(([bad, good]) => <li key={bad}><span className="text-red-600">✗ {bad}</span> → <span className="text-emerald-700 dark:text-emerald-400">✓ {good}</span></li>)}
+            </ul>
           </div>
           <div className="space-y-1.5">
             <p className="font-semibold">Quy ước</p>
