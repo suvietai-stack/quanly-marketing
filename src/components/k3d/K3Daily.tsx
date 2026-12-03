@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
-import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf } from '@/lib/k3d/api';
+import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf, isMarketing } from '@/lib/k3d/api';
 import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, KIND_ORDER, MKT_EXAMPLES, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
 import { MyMonth } from './K3Month';
 import { K3Guide, useGuideOnce } from './K3Guide';
@@ -21,8 +21,10 @@ export { SHEET };
 
 /** 3K của tôi: danh sách việc theo ngày. */
 /** marketing: 3K của Khối Marketing — thêm cách đo Digital Marketing, chỉ số nhanh. Bộ phận khác giữ form cũ. */
-export function K3Daily({ marketing = false }: { marketing?: boolean }) {
+export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean }) {
   const uid = useAuth((s) => s.currentUserId) ?? '';
+  const mq = useQuery({ queryKey: ['k3d-is-mkt', uid], queryFn: isMarketing, enabled: !!uid && !mktProp, staleTime: 10 * 60_000 });
+  const marketing = mktProp || mq.data === true;
   const qc = useQueryClient();
   const today = vnToday();
   const [date, setDate] = useState(today);
