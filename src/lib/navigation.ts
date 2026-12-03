@@ -1,7 +1,7 @@
 import { BookOpenText, MessageCircleHeart, LayoutDashboard, ListChecks, Building2, Globe, Share2, MapPin, Video, Palette, Camera, BarChart3, Target, Settings, FileText, Radar, ClipboardCheck, PackageSearch, Truck, BanknoteArrowDown, Star, Gift, Wallet, Fingerprint, Trophy, Briefcase, Store, Megaphone, Users, MessageSquare, Package, CalendarDays, type LucideIcon } from 'lucide-react';
 import type { PermissionKey } from '@/lib/auth';
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' };
+export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' | 'marketing' };
 export type NavGroup = { label: string; icon?: LucideIcon; items: NavItem[]; comingSoon?: boolean };
 export const navigationGroups: NavGroup[] = [
   { label: "Điều hành", icon: LayoutDashboard, items: [
@@ -40,6 +40,7 @@ export const navigationGroups: NavGroup[] = [
   ] },
   { label: "Marketing", icon: Megaphone, items: [
     { to: "/marketing/3k", label: "3K Marketing", icon: ClipboardCheck },
+    { to: "/marketing/plans", label: "Kế hoạch Marketing", icon: FileText, centerPlanArea: 'marketing' },
     { to: "/okr", label: "Mục tiêu OKR", icon: Target, anyPerm: ["okr.use", "okr.view_team", "okr.confirm"] },
 { to: "/brands", label: "Thương Hiệu", icon: Building2, perm: "brand.view" },
 { to: "/websites", label: "Dự Án Web", icon: Globe, perm: "web.view" },
@@ -87,7 +88,7 @@ export const navigationGroups: NavGroup[] = [
     { to: "/ai-knowledge", label: "Kho kiến thức AI", icon: BookOpenText, adminOnly: true },
   ] },
 ];
-export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom', boolean>>; designTeam?: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean; marketingK3Eligible?: boolean };
+export type NavigationAccess = { can: (permission: PermissionKey) => boolean; isSuperAdmin: boolean; centerPlanAreas?: Partial<Record<'distribution' | 'showroom' | 'marketing', boolean>>; designTeam?: boolean; hasAssignedApprovals: boolean; canApprove: boolean; pendingCount: number; approvalsEligible?: boolean; marketingK3Eligible?: boolean };
 export function visibleNavigation(access: NavigationAccess): NavGroup[] {
   const { can, isSuperAdmin } = access;
   // The cross-module approval aggregation may be slow/unavailable; capability to

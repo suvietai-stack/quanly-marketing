@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom';
+export type CenterPlanArea = 'b2b' | 'distribution' | 'showroom' | 'marketing';
 export type CenterPlanPeriod = 'month' | 'quarter' | 'year';
 export type CenterPlanAccess = Record<CenterPlanArea, boolean>;
 export type CenterPlanStatus = 'missing' | 'draft' | 'submitted' | 'changes' | 'resubmitted';
@@ -40,7 +40,7 @@ export async function centerPlanAccessRead(): Promise<CenterPlanAccess> {
   const { data, error } = await supabase.rpc('center_plan_access' as never);
   if (error) throw error;
   const result = data as unknown as Partial<CenterPlanAccess> | null;
-  return { b2b: result?.b2b === true, distribution: result?.distribution === true, showroom: result?.showroom === true };
+  return { b2b: result?.b2b === true, distribution: result?.distribution === true, showroom: result?.showroom === true, marketing: result?.marketing === true };
 }
 export function centerPlanAccessQuery(uid: string) {
   return queryOptions({

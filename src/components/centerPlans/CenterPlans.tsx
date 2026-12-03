@@ -28,8 +28,7 @@ function vnPeriod() {
 const humanArea: Record<CenterPlanArea, string> = {
   b2b: 'Kinh doanh B2B',
   distribution: 'Phân Phối',
-  showroom: 'Showroom',
-};
+  showroom: 'Showroom', marketing: 'Marketing' };
 
 function PlanStatus({ status }: { status: CenterPlanRow['status'] }) {
   return <Badge variant={status === 'changes' ? 'destructive' : status === 'submitted' || status === 'resubmitted' ? 'secondary' : 'outline'}>
@@ -149,6 +148,7 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
         {access.data.b2b && <Button size="sm" variant={area === 'b2b' ? 'default' : 'outline'} asChild><Link to="/biz/plans">B2B</Link></Button>}
         {access.data.distribution && <Button size="sm" variant={area === 'distribution' ? 'default' : 'outline'} asChild><Link to="/distribution/plans">Phân Phối</Link></Button>}
         {access.data.showroom && <Button size="sm" variant={area === 'showroom' ? 'default' : 'outline'} asChild><Link to="/showroom/plans">Showroom</Link></Button>}
+        {access.data.marketing && <Button size="sm" variant={area === 'marketing' ? 'default' : 'outline'} asChild><Link to={"/marketing/plans" as never}>Marketing</Link></Button>}
       </nav>}
     <div className="flex flex-wrap items-center gap-3">
       <Tabs value={kind} onValueChange={changeKind}>

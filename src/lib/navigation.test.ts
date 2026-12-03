@@ -93,6 +93,8 @@ describe('Presentation-only navigation', () => {
     expect(paths(access([], { centerPlanAreas: { distribution: true } }))).toContain('/distribution/plans');
     expect(paths(access([], { centerPlanAreas: { distribution: true } }))).not.toContain('/showroom/plans');
     expect(paths(access([], { centerPlanAreas: { showroom: true } }))).toContain('/showroom/plans');
+    expect(paths(access([], { centerPlanAreas: { marketing: true } }))).toContain('/marketing/plans');
+    expect(paths(access([], { centerPlanAreas: { showroom: true } }))).not.toContain('/marketing/plans');
     const admin = paths(access([], { isSuperAdmin: true }));
     expect(admin).toContain('/biz/plans');
     expect(admin).toContain('/distribution/plans');
