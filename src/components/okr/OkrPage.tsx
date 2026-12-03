@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth, useCurrentUser } from '@/lib/auth';
 import {
   CONFIDENCE, MONTH_STATUS, addMonths, checkinWeeks, monthElapsedPct, monthLabel, monthStart, progressPct, vnToday,
@@ -34,17 +35,17 @@ function barTone(pct: number, elapsed: number) {
 
 function ProgressBar({ pct, elapsed }: { pct: number; elapsed: number }) {
   return (
-    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className="relative h-2 w-full overflow-visible rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <div className={`h-full rounded-full transition-all ${barTone(pct, elapsed)}`} style={{ width: `${pct}%` }} />
-      <div className="absolute inset-y-0 w-0.5 bg-foreground/40" style={{ left: `${elapsed}%` }} title={`Thời gian đã qua: ${elapsed}%`} />
+      <div className="absolute -inset-y-0.5 w-[3px] rounded-full bg-foreground/70" style={{ left: `calc(${elapsed}% - 1.5px)` }} title={`Hôm nay: đã qua ${elapsed}% thời gian tháng`} />
     </div>
   );
 }
 
 function ConfidenceBadge({ value }: { value: OkrConfidence | null }) {
-  if (!value) return <Badge variant="outline" className="text-muted-foreground">Chưa check-in</Badge>;
+  if (!value) return <span className="text-xs text-muted-foreground">Chưa check-in</span>;
   const c = CONFIDENCE[value];
-  return <Badge variant="outline" className={`gap-1.5 ${c.badge}`}><span className={`h-2 w-2 rounded-full ${c.dot}`} />{c.label}</Badge>;
+  return <Badge variant="outline" className={`gap-1.5 px-2 py-0 text-[11px] font-medium ${c.badge}`}><span className={`h-2 w-2 rounded-full ${c.dot}`} />{c.label}</Badge>;
 }
 
 const STATE_UI: Record<CheckinState, { icon: typeof Circle; cls: string; label: string }> = {
@@ -58,7 +59,7 @@ function MonthSwitcher({ month, onChange }: { month: string; onChange: (m: strin
   return (
     <div className="flex items-center gap-1 rounded-xl border bg-background p-1">
       <Button variant="ghost" size="icon" aria-label="Tháng trước" onClick={() => onChange(addMonths(month, -1))}><ChevronLeft className="h-4 w-4" /></Button>
-      <span className="min-w-28 text-center text-sm font-semibold">{monthLabel(month)}</span>
+      <span className="min-w-24 text-center text-sm font-semibold">{monthLabel(month)}</span>
       <Button variant="ghost" size="icon" aria-label="Tháng sau" onClick={() => onChange(addMonths(month, 1))}><ChevronRight className="h-4 w-4" /></Button>
     </div>
   );
@@ -75,9 +76,14 @@ export function OkrPage() {
     return <div className="space-y-3"><PageHeader title="Mục tiêu OKR" /><p className="text-muted-foreground">Bạn chưa được cấp quyền dùng Mục tiêu OKR.</p></div>;
   }
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <PageHeader title="Mục tiêu OKR" description="Đặt mục tiêu theo tháng · check-in mỗi tuần trước 20:00 Chủ nhật · chốt cuối tháng."
-        actions={<MonthSwitcher month={month} onChange={setMonth} />} />
+    <div className="mx-auto max-w-5xl space-y-4 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Mục tiêu OKR</h1>
+          <p className="hidden text-sm text-muted-foreground sm:block">Đặt mục tiêu theo tháng · check-in mỗi tuần trước 20:00 Chủ nhật · chốt cuối tháng.</p>
+        </div>
+        <MonthSwitcher month={month} onChange={setMonth} />
+      </div>
       {canUse && canTeam ? (
         <Tabs value={tab} onValueChange={(v) => setTab(v as 'mine' | 'team')}>
           <TabsList className="grid w-full grid-cols-2 sm:w-80"><TabsTrigger value="mine">OKR của tôi</TabsTrigger><TabsTrigger value="team">OKR của phòng</TabsTrigger></TabsList>
@@ -105,6 +111,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   const [editing, setEditing] = useState<OkrObjective | 'new' | null>(null);
   const [checkin, setCheckin] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [deleting, setDeleting] = useState<OkrObjective | null>(null);
   const del = useMutation({ mutationFn: deleteObjective, onSuccess: () => { toast.success('Đã xoá mục tiêu'); refresh(); }, onError: (e) => toast.error(okrErr(e)) });
 
   if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải OKR…</p>;
@@ -120,38 +127,60 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   const thisWeek = weekStart(vnToday());
   const thisWeekState = weekState(thisWeek, allKrs.map((k) => k.id), checkins);
 
+  const total = avg(objectives.map(objPct));
+  const hoursLeft = Math.ceil((weekDeadline(thisWeek).getTime() - Date.now()) / 3600000);
+  const remind = open && allKrs.length > 0 && thisWeekState === 'upcoming' && hoursLeft <= 72;
+  const canCheckin = open && allKrs.length > 0 && weeks.length > 0;
+
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Hoàn thành trung bình" value={`${avg(objectives.map(objPct))}%`} hint={`Thời gian tháng đã qua ${elapsed}%`} />
-        <Stat label="Trạng thái tháng" value={MONTH_STATUS[status]} hint={info?.review_note ? `Góp ý: ${info.review_note}` : undefined} />
-        <Stat label="Check-in tuần này" value={STATE_UI[thisWeekState].label}
-          hint={`${weekLabel(thisWeek)} · hạn ${weekDeadline(thisWeek).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', weekday: 'short' })}`} />
-      </div>
+    <div className={`space-y-3 sm:space-y-4 ${canCheckin ? 'pb-20 md:pb-0' : ''}`}>
+      <SummaryCard total={total} elapsed={elapsed} status={status} weekState={thisWeekState} week={thisWeek} />
+      {info?.review_note && status === 'open' && <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><strong>Góp ý của quản lý:</strong> {info.review_note}</p>}
+      {remind && <p className="flex items-center gap-2 rounded-2xl bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"><Clock className="h-4 w-4 shrink-0" />Còn {Math.max(hoursLeft, 0)} giờ đến hạn check-in (20:00 Chủ nhật).</p>}
 
       {open && (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setEditing('new')}><Plus className="mr-1.5 h-4 w-4" />Thêm mục tiêu</Button>
-          {allKrs.length > 0 && weeks.length > 0 && <Button variant="secondary" onClick={() => setCheckin(true)}><CalendarCheck className="mr-1.5 h-4 w-4" />Check-in tuần</Button>}
-          {objectives.length > 0 && <Button variant="outline" className="sm:ml-auto" onClick={() => setClosing(true)}><Lock className="mr-1.5 h-4 w-4" />Chốt tháng</Button>}
+        <div className="flex gap-2">
+          <Button className="flex-1 sm:flex-none" onClick={() => setEditing('new')}><Plus className="mr-1.5 h-4 w-4" />Thêm mục tiêu</Button>
+          {canCheckin && <Button variant="secondary" className="hidden md:inline-flex" onClick={() => setCheckin(true)}><CalendarCheck className="mr-1.5 h-4 w-4" />Check-in tuần</Button>}
+          {objectives.length > 0 && <Button variant="outline" className="flex-1 sm:ml-auto sm:flex-none" onClick={() => setClosing(true)}><Lock className="mr-1.5 h-4 w-4" />Chốt tháng</Button>}
         </div>
       )}
-      {!open && <p className="flex items-center gap-2 rounded-xl border bg-muted/40 p-3 text-sm"><Lock className="h-4 w-4" />OKR {monthLabel(month).toLowerCase()} đã chốt, chỉ xem.{info?.lesson && <span className="text-muted-foreground"> Bài học: {info.lesson}</span>}</p>}
+      {!open && <p className="flex items-start gap-2 rounded-2xl border bg-muted/40 p-3 text-sm"><Lock className="mt-0.5 h-4 w-4 shrink-0" /><span>OKR {monthLabel(month).toLowerCase()} đã chốt, chỉ xem.{info?.lesson && <span className="block text-muted-foreground">Bài học: {info.lesson}</span>}</span></p>}
 
       {objectives.length === 0 ? (
-        <div className="rounded-2xl border border-dashed p-8 text-center">
+        <div className="rounded-3xl border border-dashed p-6 text-center sm:p-8">
           <Target className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
           <p className="font-medium">Chưa có mục tiêu cho {monthLabel(month).toLowerCase()}</p>
-          <p className="text-sm text-muted-foreground">Đặt 1–3 mục tiêu, mỗi mục tiêu 1–5 kết quả then chốt đo được bằng số.</p>
+          <p className="text-sm text-muted-foreground">Đặt 1–3 mục tiêu, mỗi mục tiêu 1–5 kết quả đo được bằng số.</p>
         </div>
       ) : objectives.map((o) => (
         <ObjectiveCard key={o.id} o={o} checkins={checkins} elapsed={elapsed}
-          actions={open && <div className="flex gap-1">
-            <Button variant="ghost" size="icon" aria-label="Sửa mục tiêu" onClick={() => setEditing(o)}><Pencil className="h-4 w-4" /></Button>
-            <Button variant="ghost" size="icon" aria-label="Xoá mục tiêu" disabled={del.isPending}
-              onClick={() => { if (window.confirm(`Xoá mục tiêu "${o.title}" và toàn bộ check-in của nó?`)) del.mutate(o.id); }}><Trash2 className="h-4 w-4" /></Button>
+          actions={open && <div className="-mr-2 -mt-1 flex">
+            <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Sửa mục tiêu" onClick={() => setEditing(o)}><Pencil className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Xoá mục tiêu" disabled={del.isPending} onClick={() => setDeleting(o)}><Trash2 className="h-4 w-4" /></Button>
           </div>} />
       ))}
+
+      {canCheckin && (
+        <div className="sticky bottom-0 z-20 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur md:hidden">
+          <Button className="h-12 w-full rounded-2xl text-base" onClick={() => setCheckin(true)}>
+            <CalendarCheck className="mr-2 h-5 w-5" />{thisWeekState === 'done' || thisWeekState === 'late' ? 'Cập nhật check-in tuần' : 'Check-in tuần này'}
+          </Button>
+        </div>
+      )}
+
+      <AlertDialog open={!!deleting} onOpenChange={(v) => !v && setDeleting(null)}>
+        <AlertDialogContent className="max-md:w-[calc(100%-2rem)] max-md:rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xoá mục tiêu này?</AlertDialogTitle>
+            <AlertDialogDescription>"{deleting?.title}" và toàn bộ KR, check-in của nó sẽ bị xoá, không khôi phục được.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="max-md:flex-row max-md:gap-2">
+            <AlertDialogCancel className="max-md:mt-0 max-md:flex-1">Huỷ</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90 max-md:flex-1" onClick={() => deleting && del.mutate(deleting.id)}>Xoá</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {editing && <ObjectiveDialog month={month} objective={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
       {checkin && <CheckinDialog objectives={objectives} checkins={checkins} weeks={weeks} onClose={() => setCheckin(false)} onSaved={refresh} />}
@@ -160,12 +189,26 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+const STROKE: Record<string, string> = { 'bg-emerald-500': 'stroke-emerald-500', 'bg-amber-500': 'stroke-amber-500', 'bg-red-500': 'stroke-red-500' };
+
+function SummaryCard({ total, elapsed, status, weekState: ws, week }: { total: number; elapsed: number; status: OkrMonth['status']; weekState: CheckinState; week: string }) {
+  const tone = barTone(total, elapsed);
+  const W = STATE_UI[ws];
   return (
-    <div className="rounded-2xl border bg-card p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-semibold">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+    <div className="flex items-center gap-4 rounded-3xl border bg-card p-4 sm:p-5">
+      <div className="relative h-16 w-16 shrink-0">
+        <svg viewBox="0 0 36 36" className="h-16 w-16 -rotate-90" aria-hidden="true">
+          <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" className="stroke-muted" />
+          <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" strokeLinecap="round" pathLength={100}
+            strokeDasharray={`${total} 100`} className={STROKE[tone]} />
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{Math.round(total)}%</span>
+      </div>
+      <div className="min-w-0 flex-1 space-y-1 text-sm">
+        <p className="font-semibold">{MONTH_STATUS[status]}</p>
+        <p className="text-muted-foreground">Đã qua {elapsed}% thời gian tháng</p>
+        <p className={`flex items-center gap-1.5 ${W.cls}`}><W.icon className="h-4 w-4" /><span className="truncate">{W.label} · tuần {weekLabel(week)}</span></p>
+      </div>
     </div>
   );
 }
@@ -176,26 +219,29 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
   const rows = checkins.filter((c) => krIds.has(c.kr_id));
   const pct = objPct(o);
   return (
-    <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+    <section className="rounded-3xl border bg-card p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">{Math.round(pct)}%</div>
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary sm:h-11 sm:w-11 sm:text-sm">{Math.round(pct)}%</div>
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold leading-snug">{o.title}</h3>
           {o.description && <p className="mt-0.5 text-sm text-muted-foreground">{o.description}</p>}
         </div>
         {actions}
       </div>
-      <ul className="mt-4 space-y-4">
+      <ul className="mt-3 space-y-3.5 sm:mt-4 sm:space-y-4">
         {o.key_results.map((k) => {
           const p = krPct(k);
           return (
             <li key={k.id} className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium">{k.title}</span>
-                <ConfidenceBadge value={k.confidence} />
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-sm font-medium leading-snug">{k.title}</span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">{p}%</span>
               </div>
               <ProgressBar pct={p} elapsed={elapsed} />
-              <p className="text-xs text-muted-foreground">{fmtNum(k.current)} / {fmtNum(k.target)} {k.unit} · <strong className="text-foreground">{p}%</strong>{k.final_pct != null && ' (đã chốt)'}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground tabular-nums">{fmtNum(k.current)} / {fmtNum(k.target)} {k.unit}{k.final_pct != null && ' · đã chốt'}</p>
+                <ConfidenceBadge value={k.confidence} />
+              </div>
             </li>
           );
         })}
@@ -255,7 +301,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
   const setKr = (i: number, patch: Partial<KrDraft>) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>{objective ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} · {monthLabel(month)}</DialogTitle>
           <DialogDescription>Mục tiêu (O) là điều bạn muốn đạt. Kết quả then chốt (KR) là con số chứng minh bạn đã đạt.</DialogDescription>
@@ -279,7 +325,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
             {objective && <p className="text-xs text-muted-foreground">Bỏ một KR sẽ xoá luôn các check-in của KR đó.</p>}
           </div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Huỷ</Button><Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang lưu…' : 'Lưu mục tiêu'}</Button></DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang lưu…' : 'Lưu mục tiêu'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -309,7 +355,7 @@ function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { obje
   const switchWeek = (w: string) => { setWeek(w); setVals(initial(w)); const n = firstNote(w); setDone(n?.done ?? ''); setBlockers(n?.blockers ?? ''); setNext(n?.next_steps ?? ''); };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>Check-in tuần</DialogTitle>
           <DialogDescription>Cập nhật số đã đạt (cộng dồn từ đầu tháng) và mức tự tin cho từng KR. Hạn: 20:00 Chủ nhật.</DialogDescription>
@@ -326,13 +372,13 @@ function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { obje
                 <div key={k.id} className="space-y-2 rounded-xl border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm">{k.title}</span>
-                    <span className="flex items-center gap-1.5 text-sm"><Input aria-label={`Đã đạt: ${k.title}`} type="number" inputMode="decimal" min={0} className="h-9 w-24"
+                    <span className="flex items-center gap-1.5 text-sm"><Input aria-label={`Đã đạt: ${k.title}`} type="number" inputMode="decimal" min={0} className="h-10 w-24 text-base"
                       value={vals[k.id]?.value ?? ''} onChange={(e) => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], value: e.target.value } }))} />/ {fmtNum(k.target)} {k.unit}</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Mức tự tin: ${k.title}`}>
+                  <div className="flex gap-1.5" role="radiogroup" aria-label={`Mức tự tin: ${k.title}`}>
                     {(Object.keys(CONFIDENCE) as OkrConfidence[]).map((c) => (
                       <button key={c} type="button" role="radio" aria-checked={vals[k.id]?.confidence === c}
-                        className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition ${vals[k.id]?.confidence === c ? 'border-foreground bg-foreground/5 font-medium' : 'hover:bg-muted'}`}
+                        className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border px-2 text-sm transition sm:flex-none sm:px-3 ${vals[k.id]?.confidence === c ? 'border-foreground bg-foreground/5 font-medium' : 'hover:bg-muted'}`}
                         onClick={() => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], confidence: c } }))}>
                         <span className={`h-2.5 w-2.5 rounded-full ${CONFIDENCE[c].dot}`} />{CONFIDENCE[c].label}
                       </button>
@@ -348,7 +394,7 @@ function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { obje
             <div className="space-y-1.5"><Label htmlFor="ci-next">Tuần tới sẽ làm gì</Label><Textarea id="ci-next" rows={2} maxLength={2000} value={next} onChange={(e) => setNext(e.target.value)} /></div>
           </div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Huỷ</Button><Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang gửi…' : 'Gửi check-in'}</Button></DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang gửi…' : 'Gửi check-in'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -363,7 +409,7 @@ function CloseDialog({ month, objectives, onClose, onSaved }: { month: string; o
   });
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>Chốt OKR {monthLabel(month).toLowerCase()}</DialogTitle>
           <DialogDescription>Sau khi chốt, bạn không sửa hay check-in được nữa. Kết quả tính theo số đã đạt / chỉ tiêu (tối đa 100%).</DialogDescription>
@@ -373,7 +419,7 @@ function CloseDialog({ month, objectives, onClose, onSaved }: { month: string; o
         </ul>
         <div className="space-y-1.5"><Label htmlFor="okr-lesson">Bài học rút ra</Label>
           <Textarea id="okr-lesson" rows={3} maxLength={4000} value={lesson} placeholder="Điều gì hiệu quả, điều gì cần làm khác tháng sau?" onChange={(e) => setLesson(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Huỷ</Button><Button disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang chốt…' : 'Chốt tháng'}</Button></DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang chốt…' : 'Chốt tháng'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -406,10 +452,28 @@ function TeamOkr({ month, actor, canConfirm }: { month: string; actor: string | 
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {(Object.keys(STATE_UI) as CheckinState[]).map((s) => { const I = STATE_UI[s].icon; return <span key={s} className="flex items-center gap-1"><I className={`h-3.5 w-3.5 ${STATE_UI[s].cls}`} />{STATE_UI[s].label}</span>; })}
       </div>
-      <div className="overflow-x-auto rounded-2xl border">
+      <ul className="space-y-2 md:hidden">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <button type="button" onClick={() => setViewing(r.id)} className="w-full rounded-3xl border bg-card p-4 text-left active:bg-muted/60">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{r.name}</span>
+                <span className="text-sm font-semibold tabular-nums">{r.objectives.length ? `${r.pct}%` : '—'}</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="flex gap-1.5" aria-label="Check-in theo tuần">
+                  {r.weekStates.map((s, i) => { const I = STATE_UI[s].icon; return <I key={weeks[i]} aria-label={`${weekLabel(weeks[i])}: ${STATE_UI[s].label}`} className={`h-4 w-4 ${STATE_UI[s].cls}`} />; })}
+                </div>
+                <span className="text-xs text-muted-foreground">{r.offTrack > 0 && <span className="mr-2 font-medium text-red-600">{r.offTrack} KR khó đạt</span>}{MONTH_STATUS[r.month?.status ?? 'open']}</span>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-2xl border md:block">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr><th className="p-3 font-medium">Nhân viên</th><th className="p-3 font-medium">Hoàn thành</th><th className="p-3 font-medium">KR khó đạt</th>
@@ -431,7 +495,7 @@ function TeamOkr({ month, actor, canConfirm }: { month: string; actor: string | 
         </table>
       </div>
       <Sheet open={!!viewRow} onOpenChange={(v) => !v && setViewing(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
           {viewRow && q.data && <MemberDetail month={month} row={viewRow} data={q.data} canConfirm={canConfirm} actor={actor} onDone={() => setViewing(null)} />}
         </SheetContent>
       </Sheet>
