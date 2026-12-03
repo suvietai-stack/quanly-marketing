@@ -17,6 +17,7 @@ import {
   CONFIDENCE, KR_KINDS, MONTH_STATUS, addMonths, checkinWeeks, fmtKrValue, krProgress, monthElapsedPct, monthLabel, monthStart, vnToday,
   weekLabel, weekStart, weekState, weeksOfMonth, weekDeadline, type CheckinState, type OkrConfidence, type OkrKrKind,
 } from '@/lib/okr/logic';
+import { MKT_TEMPLATES, MKT_UNITS, type KgTemplate } from '@/lib/okr/templates';
 import {
   closeMonth, deleteObjective, setObjectiveFocus, okrErr, okrKeys, readOkrMonth, reviewMonth, saveObjective, saveReview, leadReview, setKrValue,
   type OkrKeyResult, type OkrMonth, type OkrMonthData, type OkrObjective, type OkrReview,
@@ -356,6 +357,11 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
     onError: (e) => toast.error(okrErr(e)),
   });
   const setKr = (i: number, patch: Partial<KrDraft>) => setKrs((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const [tpl, setTpl] = useState<string | null>(null);
+  const useTemplate = (t: KgTemplate) => {
+    setTpl(t.key); setTitle(t.title); setDescription(t.description);
+    setKrs(t.krs.map((k) => ({ title: k.title, kind: k.kind, focus: !!k.focus, start: k.start != null ? String(k.start) : '', target: k.kind === 'done' ? '1' : String(k.target ?? ''), unit: k.unit ?? '' })));
+  };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -364,12 +370,19 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
           <DialogDescription>KG là mục tiêu lớn của tháng. Chia KG thành các KF (việc/bước chính), mỗi KF chọn một cách đo KPI. Việc 3K hằng ngày gắn vào KF sẽ tự cộng dồn.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {!objective && <div className="space-y-1.5"><Label>Bắt đầu từ mẫu KG Marketing <span className="font-normal text-muted-foreground">(số liệu là ví dụ — sửa theo thực tế)</span></Label>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">{MKT_TEMPLATES.map((t) => (
+              <button key={t.key} type="button" aria-pressed={tpl === t.key} onClick={() => useTemplate(t)}
+                className={`shrink-0 rounded-2xl border px-3 py-2 text-left text-sm transition ${tpl === t.key ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'hover:bg-muted'}`}>
+                <span className="block font-semibold">{t.icon} {t.name}</span><span className="block text-[11px] text-muted-foreground">{t.krs.length} KF</span></button>
+            ))}</div></div>}
           <div className="space-y-1.5"><Label htmlFor="okr-title">KG – mục tiêu lớn của tháng</Label>
-            <Input id="okr-title" value={title} maxLength={300} placeholder="VD: Website thành kênh ra khách chính" onChange={(e) => setTitle(e.target.value)} /></div>
+            <Input id="okr-title" value={title} maxLength={300} placeholder="VD: Tăng lead online từ fanpage & website" onChange={(e) => setTitle(e.target.value)} /></div>
           <div className="space-y-1.5"><Label htmlFor="okr-desc">Mô tả (không bắt buộc)</Label>
             <Textarea id="okr-desc" rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></div>
           <div className="space-y-2">
-            <Label>Kết quả then chốt (KF) · {krs.length}/{MAX_KRS}</Label>
+            <Label>KF – việc/bước chính để đạt KG · {krs.length}/{MAX_KRS}</Label>
+            <datalist id="kg-units">{MKT_UNITS.map((u) => <option key={u} value={u} />)}</datalist>
             {krs.map((k, i) => {
               const meta = KR_KINDS[k.kind];
               const err = k.title.trim() || k.target || k.start ? krDraftError(k) : null;
@@ -394,7 +407,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
                       {meta.needsStart && <Input aria-label={`Điểm bắt đầu KF ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.start} placeholder={k.kind === 'percent' ? 'Bắt đầu (%)' : 'Bắt đầu'} onChange={(e) => setKr(i, { start: e.target.value })} />}
                       <Input aria-label={`Mục tiêu KF ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target}
                         placeholder={k.kind === 'money' ? 'Mục tiêu (đ)' : k.kind === 'percent' ? 'Mục tiêu (%)' : 'Mục tiêu'} onChange={(e) => setKr(i, { target: e.target.value })} />
-                      {k.kind === 'increase' && <Input aria-label={`Đơn vị KF ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
+                      {k.kind === 'increase' && <Input aria-label={`Đơn vị KF ${i + 1}`} list="kg-units" value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài, video…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
                     </div>
                   )}
                   <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}{!err && ' · Bấm ⭐ để đánh dấu KF trọng tâm.'}</p>
