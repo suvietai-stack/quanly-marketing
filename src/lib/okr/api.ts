@@ -1,0 +1,76 @@
+import { supabase } from '@/integrations/supabase/client';
+import type { OkrConfidence, OkrMonthStatus } from './logic';
+
+// okr_* tables are not in the generated types yet; reads are RLS-scoped, writes go through okr_* RPCs.
+const db = supabase as any;
+
+export const okrErr = (e: unknown) => (e as { message?: string })?.message || 'Có lỗi xảy ra, vui lòng thử lại.';
+
+export interface OkrKeyResult {
+  id: string; objective_id: string; title: string; target: number; unit: string;
+  current: number; confidence: OkrConfidence | null; final_pct: number | null; sort: number;
+}
+export interface OkrObjective {
+  id: string; user_id: string; month: string; title: string; description: string | null; sort: number;
+  key_results: OkrKeyResult[];
+}
+export interface OkrCheckin {
+  id: string; kr_id: string; user_id: string; week_start: string; value: number; confidence: OkrConfidence;
+  done: string | null; blockers: string | null; next_steps: string | null; is_late: boolean; submitted_at: string;
+}
+export interface OkrMonth {
+  user_id: string; month: string; status: OkrMonthStatus; lesson: string | null; closed_at: string | null;
+  confirmed_by: string | null; confirmed_at: string | null; review_note: string | null;
+}
+export interface OkrMonthData { objectives: OkrObjective[]; checkins: OkrCheckin[]; months: OkrMonth[] }
+
+const num = (v: unknown) => Number(v ?? 0);
+
+/** Reads one month; `userId` limits to one person, otherwise every row the actor may see (team view). */
+export async function readOkrMonth(month: string, userId: string | null): Promise<OkrMonthData> {
+  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,sort,key_results:okr_key_results(id,objective_id,title,target,unit,current,confidence,final_pct,sort)')
+    .eq('month', month).order('sort');
+  let mq = db.from('okr_months').select('*').eq('month', month);
+  if (userId) { oq = oq.eq('user_id', userId); mq = mq.eq('user_id', userId); }
+  const [o, m] = await Promise.all([oq, mq]);
+  if (o.error) throw o.error;
+  if (m.error) throw m.error;
+  const objectives: OkrObjective[] = (o.data ?? []).map((x: any) => ({
+    ...x,
+    key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => a.sort - b.sort)
+      .map((k: any) => ({ ...k, target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
+  }));
+  const krIds = objectives.flatMap((x) => x.key_results.map((k) => k.id));
+  let checkins: OkrCheckin[] = [];
+  if (krIds.length) {
+    const c = await db.from('okr_checkins').select('*').in('kr_id', krIds).order('week_start');
+    if (c.error) throw c.error;
+    checkins = (c.data ?? []).map((x: any) => ({ ...x, value: num(x.value) }));
+  }
+  return { objectives, checkins, months: m.data ?? [] };
+}
+
+export const okrKeys = {
+  month: (actor: string | undefined, month: string, scope: 'mine' | 'team') => ['okr', actor ?? 'anon', scope, month] as const,
+  all: (actor: string | undefined) => ['okr', actor ?? 'anon'] as const,
+};
+
+const rpc = async (fn: string, args: Record<string, unknown>) => {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw error;
+  return data;
+};
+
+export const saveObjective = (p: { id: string | null; month: string; title: string; description: string;
+  krs: { id?: string; title: string; target: number; unit: string }[] }) =>
+  rpc('okr_objective_save', { _id: p.id, _month: p.month, _title: p.title, _description: p.description, _krs: p.krs });
+
+export const deleteObjective = (id: string) => rpc('okr_objective_delete', { _id: id });
+
+export const saveCheckin = (p: { krId: string; week: string; value: number; confidence: OkrConfidence; done: string; blockers: string; next: string }) =>
+  rpc('okr_checkin_save', { _kr_id: p.krId, _week_start: p.week, _value: p.value, _confidence: p.confidence, _done: p.done, _blockers: p.blockers, _next: p.next }) as Promise<{ id: string; is_late: boolean }>;
+
+export const closeMonth = (month: string, lesson: string) => rpc('okr_month_close', { _month: month, _lesson: lesson });
+
+export const reviewMonth = (userId: string, month: string, approve: boolean, note: string) =>
+  rpc('okr_month_review', { _user: userId, _month: month, _approve: approve, _note: note });

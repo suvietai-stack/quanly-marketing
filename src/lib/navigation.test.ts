@@ -158,6 +158,15 @@ describe('Presentation-only navigation', () => {
     expect(searchLauncher(on, '3K Marketing').map(i => i.to)).toContain('/marketing/3k');
     expect(paths(access(['k3.use'], { marketingK3Eligible: false }))).not.toContain('/marketing/3k');
   });
+  it('shows Marketing OKR only with an OKR right, searchable and pinnable', () => {
+    expect(navigationGroups.find(g => g.label === 'Marketing')?.items.filter(it => it.to === '/okr')).toHaveLength(1);
+    expect(paths(access(['k3.use']))).not.toContain('/okr');
+    for (const perm of ['okr.use', 'okr.view_team', 'okr.confirm']) expect(paths(access([perm]))).toContain('/okr');
+    const on = visibleNavigation(access(['okr.use']));
+    expect(allowedPins(['/okr'], on)).toEqual(['/okr']);
+    expect(searchLauncher(on, 'OKR').map(i => i.to)).toContain('/okr');
+    expect(mobilePage(navigationGroups, '/okr').area).toBe('Marketing');
+  });
   it('shows the Approval Center entry only when the user has approval capability', () => {
     expect(paths(access())).not.toContain('/approvals');
     const groups = visibleNavigation(access([], { approvalsEligible: true }));
