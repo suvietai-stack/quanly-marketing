@@ -29,3 +29,14 @@ describe('3K hằng ngày', () => {
     expect(dayLabel('2026-12-04', '2026-12-03')).toBe('Ngày mai · 04/12/2026');
   });
 });
+
+import { resultText, targetText } from './logic';
+describe('hiển thị đo lường', () => {
+  it('đủ các kiểu', () => {
+    expect(resultText({ kind: 'checklist', current: 2, target: 4, unit: null })).toBe('2/4 bước');
+    expect(resultText({ kind: 'max', current: 0, target: 2, unit: 'lỗi', result_at: null })).toBe('≤ 2 lỗi');
+    expect(resultText({ kind: 'increase', current: 2, target: 3, unit: 'bài' })).toBe('2/3 bài');
+    expect(targetText({ kind: 'decrease', start_value: 120, target: 100, unit: 'sp' })).toBe('120 sp → 100 sp');
+    expect(targetText({ kind: 'max', start_value: 0, target: 30, unit: 'phút' })).toBe('Không vượt quá 30 phút');
+  });
+});

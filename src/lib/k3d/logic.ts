@@ -1,4 +1,3 @@
-import type { OkrKrKind } from '@/lib/okr/logic';
 
 /** 3K hằng ngày: mỗi việc là một KR lẻ, đo lường giống OKR. */
 export type K3dPriority = 'focus' | 'high' | 'medium' | 'low';
@@ -38,9 +37,49 @@ export function closeTiming(closedAt: string | null, closeDue: string): K3dTimin
   return Date.parse(closedAt) <= Date.parse(closeDue) ? 'on_time' : 'late';
 }
 
-/** Kiểu đo lường cần nhập điểm bắt đầu (giống OKR). */
-export const needsStart = (k: OkrKrKind) => k === 'decrease' || k === 'percent';
-export const hasUnit = (k: OkrKrKind) => k === 'increase' || k === 'decrease';
+/** Kiểu đo lường (KPI) — dùng chung cho mọi phòng ban. */
+export type K3dKind = 'done' | 'checklist' | 'increase' | 'money' | 'percent' | 'max' | 'decrease';
+export const KINDS: Record<K3dKind, { label: string; icon: string; hint: string; example: string; target?: string }> = {
+  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa', example: 'Nộp báo cáo, gửi báo giá' },
+  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước nhỏ', example: 'Soạn → duyệt → gửi hồ sơ' },
+  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt ít nhất bao nhiêu', example: 'Gọi 30 khách, viết 3 bài', target: 'Chỉ tiêu' },
+  money: { label: 'Tiền', icon: '💰', hint: 'Đạt ít nhất số tiền', example: 'Doanh số 50.000.000 đ', target: 'Chỉ tiêu (đ)' },
+  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ', example: 'Tỷ lệ chốt ≥ 20%', target: 'Đạt ít nhất (%)' },
+  max: { label: 'Không vượt quá', icon: '⛔', hint: 'Càng ít càng tốt, không quá mức', example: 'Sai sót ≤ 2, xử lý ≤ 30 phút', target: 'Tối đa' },
+  decrease: { label: 'Giảm xuống', icon: '📉', hint: 'Giảm từ mức hiện tại về mục tiêu', example: 'Tồn kho 120 → 100', target: 'Mục tiêu' },
+};
+export const KIND_ORDER: K3dKind[] = ['done', 'checklist', 'increase', 'money', 'percent', 'max', 'decrease'];
+export const needsStart = (k: K3dKind) => k === 'decrease';
+export const hasUnit = (k: K3dKind) => k === 'increase' || k === 'max' || k === 'decrease';
+export const UNIT_SUGGESTIONS = ['bài', 'cuộc gọi', 'khách', 'đơn', 'lead', 'video', 'hồ sơ', 'chứng từ', 'ứng viên', 'sản phẩm', 'lỗi', 'phút', 'giờ', 'điểm'];
+
+const num = (v: number) => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+/** Một giá trị theo kiểu đo. */
+export function fmtValue(kind: K3dKind, v: number, unit?: string | null): string {
+  if (kind === 'money') return `${num(v)} đ`;
+  if (kind === 'percent') return `${num(v)}%`;
+  return unit ? `${num(v)} ${unit}` : num(v);
+}
+/** Kết quả ngắn gọn hiển thị trên thẻ việc. */
+export function resultText(i: { kind: K3dKind; current: number; target: number; unit: string | null; result_at?: string | null }): string {
+  switch (i.kind) {
+    case 'done': return i.current >= 1 ? 'Xong' : 'Chưa';
+    case 'checklist': return `${num(i.current)}/${num(i.target)} bước`;
+    case 'max': return i.result_at ? `${num(i.current)}/≤${fmtValue('max', i.target, i.unit)}` : `≤ ${fmtValue('max', i.target, i.unit)}`;
+    case 'money': return `${num(i.current)}/${fmtValue('money', i.target)}`;
+    default: return `${num(i.current)}/${fmtValue(i.kind, i.target, i.unit)}`;
+  }
+}
+/** Mục tiêu đọc thành câu. */
+export function targetText(i: { kind: K3dKind; start_value: number; target: number; unit: string | null }): string {
+  switch (i.kind) {
+    case 'done': return 'Xong / Chưa';
+    case 'checklist': return `${num(i.target)} bước`;
+    case 'max': return `Không vượt quá ${fmtValue('max', i.target, i.unit)}`;
+    case 'decrease': return `${fmtValue('decrease', i.start_value, i.unit)} → ${fmtValue('decrease', i.target, i.unit)}`;
+    default: return `Đạt ${fmtValue(i.kind, i.target, i.unit)}`;
+  }
+}
 
 export function dayLabel(date: string, today: string): string {
   const d = Date.parse(`${date}T00:00:00Z`), t = Date.parse(`${today}T00:00:00Z`);
