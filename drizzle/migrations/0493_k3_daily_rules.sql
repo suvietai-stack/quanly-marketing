@@ -74,7 +74,7 @@ CREATE OR REPLACE FUNCTION private.k3d_on_leave(_u uuid, _d date) RETURNS boolea
 $$;
 CREATE OR REPLACE FUNCTION private.k3d_obligated(_u uuid, _d date) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
   SELECT _d >= c.start_from AND extract(isodow FROM _d)::smallint = ANY(c.work_days) AND NOT private.k3d_on_leave(_u,_d)
-  FROM (SELECT (private.k3d_cfg(_u,_d)).*) c
+  FROM private.k3d_cfg(_u,_d) c
 $$;
 
 -- Tạo/ghi nhận ngày: chụp hạn lập/hạn chốt tại thời điểm lập việc đầu tiên.
