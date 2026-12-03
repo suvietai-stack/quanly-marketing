@@ -6,6 +6,8 @@ import { useCurrentUser } from '@/lib/auth';
 import { areaUnitIds, hasAreaAppointment, selectAreaUnit } from '@/lib/k3Hub/area';
 import { Biz3K } from '@/components/biz/Biz3K';
 import { K3HubTimingDashboard } from '@/components/k3Hub/K3HubTimingDashboard';
+import { K3Daily } from '@/components/k3d/K3Daily';
+import { K3DailyTeam } from '@/components/k3d/K3DailyTeam';
 import { PageHeader } from '@/components/AppShell';
 import {
   K3_HUB_STATES, k3HubAccessWithSignal, k3HubAreaChartWithSignal, k3HubReport, k3HubDetails, k3HubFeedbackSave,
@@ -40,6 +42,7 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
   const { user, can } = useCurrentUser();
   const [tab, setTab] = useState<'mine' | 'report' | 'policy'>(central ? 'report' : 'mine');
   const [unitOverride, setUnitOverride] = useState<string | null>(null);
+  const [legacy, setLegacy] = useState(false);
   const access = useQuery({
     queryKey: ['k3hub-access', user?.id],
     queryFn: ({ signal }) => k3HubAccessWithSignal(signal),
@@ -84,7 +87,7 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
   return <div className="min-w-0 space-y-5 pb-10">
     <PageHeader title={title} description={central
       ? 'Dashboard phân tích giờ lập · giờ tổng kết · đúng hạn / trễ hạn theo cơ cấu tổ chức'
-      : '3K theo phạm vi vị trí · Dùng chung dữ liệu với Trung tâm 3K'} />
+      : 'Lập việc trước 8h30 · Cập nhật kết quả · Chốt ngày trước 24h'} />
     {pending && <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">Đang xác minh phạm vi 3K theo sơ đồ tổ chức…</div>}
     {error && <div role="alert" className="space-y-2 rounded-xl border p-4 text-sm text-destructive">
       Không tải được quyền 3K: {error.message}
@@ -103,18 +106,18 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
           onClick={() => setTab('policy')}><Settings2 className="mr-2 h-4 w-4"/>Phạm vi áp dụng</Button>}
       </div>
       {visibleTab === 'mine' && canPersonal && <div className="space-y-3">
-        <div className="rounded-xl border bg-muted/25 p-4 text-sm text-muted-foreground">
-          Lập KG, KF và cập nhật KPI cá nhân tại đây. Dữ liệu được ghi vào 3K chung;
-          không có bản sao theo từng khối. Quy tắc hạn chốt vẫn lấy từ cấu hình 3K hiện hành.
-        </div>
-        <Biz3K personalOnly />
+        {legacy ? <Biz3K personalOnly /> : <K3Daily />}
+        <LegacyToggle legacy={legacy} onToggle={() => setLegacy(v => !v)} />
       </div>}
-      {visibleTab === 'report' && canReport && (central
+      {visibleTab === 'report' && canReport && !legacy &&
+        <K3DailyTeam unit={selectedUnit} units={options} canCompany={data.can_company && !restrictToArea} onUnitChange={setUnitOverride} />}
+      {visibleTab === 'report' && canReport && legacy && (central
         ? <K3HubTimingDashboard unit={selectedUnit} units={options}
             canCompany={data.can_company && !restrictToArea} onUnitChange={setUnitOverride} />
         : <K3HubReportPanel unit={selectedUnit} units={options}
             canCompany={data.can_company && !restrictToArea} onUnitChange={setUnitOverride} />
       )}
+      {visibleTab === 'report' && canReport && <LegacyToggle legacy={legacy} onToggle={() => setLegacy(v => !v)} />}
       {visibleTab === 'policy' && data.can_config && <K3HubPolicyPanel />}
       {central && <p className="text-xs text-muted-foreground">
         Trung tâm 3K dành cho quản lý xem số liệu, giờ lập, giờ tổng kết và phân tích theo cây tổ chức.
@@ -122,6 +125,14 @@ export function K3CommonWorkspace({ title, initialUnit, central = false, restric
       </p>}
     </>}
   </div>;
+}
+
+function LegacyToggle({ legacy, onToggle }: { legacy: boolean; onToggle: () => void }) {
+  return <p className="pt-2 text-center text-xs text-muted-foreground">
+    <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={onToggle}>
+      {legacy ? '← Quay lại 3K hằng ngày' : 'Xem dữ liệu 3K cũ'}
+    </button>
+  </p>;
 }
 
 function K3HubReportPanel({ unit, units, canCompany, onUnitChange }: {

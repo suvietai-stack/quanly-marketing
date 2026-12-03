@@ -49,3 +49,4 @@
 - Facebook discovery merges user/business Pages; encrypted sessions keep tokens out of UI, verify identity/lead access before saving — discovery is not eligibility.
 - Read a subdirectory's AGENTS.md (e.g. src/components/biz: business/3K rules) before changing files there.
 - Auth/store loads use createCoalescer: events join per-user in-flight load; reload() queues one rerun — no duplicate DB load.
+- 3K hằng ngày (owner decision 2026-12-03) uses separate k3d_items/k3d_days via k3d_* SECURITY DEFINER RPCs: flat daily KRs (OKR measurement kinds), priority focus(≤1/day)/high/medium/low, plan on time = first item before k3_settings.plan_by, close on time = before 24:00 VN; team reads reuse private.k3hub_can_view. K3CommonWorkspace shows K3Daily/K3DailyTeam by default; legacy 3K (k3_goals/actions/KPI) stays read/write behind "Xem dữ liệu 3K cũ" — never migrate or delete legacy data.
