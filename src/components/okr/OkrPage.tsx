@@ -77,9 +77,9 @@ export function OkrPage() {
   }
   return (
     <div className="mx-auto max-w-5xl space-y-4 sm:space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Mục tiêu OKR</h1>
+      <div className="flex flex-wrap items-center justify-center gap-3 md:justify-between">
+        <div className="hidden min-w-0 md:block">
+          <h1 className="text-2xl font-bold tracking-tight">Mục tiêu OKR</h1>
           <p className="hidden text-sm text-muted-foreground sm:block">Đặt mục tiêu theo tháng · check-in mỗi tuần trước 20:00 Chủ nhật · chốt cuối tháng.</p>
         </div>
         <MonthSwitcher month={month} onChange={setMonth} />
@@ -199,8 +199,8 @@ function SummaryCard({ total, elapsed, status, weekState: ws, week }: { total: n
       <div className="relative h-16 w-16 shrink-0">
         <svg viewBox="0 0 36 36" className="h-16 w-16 -rotate-90" aria-hidden="true">
           <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" className="stroke-muted" />
-          <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" strokeLinecap="round" pathLength={100}
-            strokeDasharray={`${total} 100`} className={STROKE[tone]} />
+          {total > 0 && <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="4" strokeLinecap="round" pathLength={100}
+            strokeDasharray={`${total} 100`} className={STROKE[tone]} />}
         </svg>
         <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{Math.round(total)}%</span>
       </div>
@@ -314,8 +314,8 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
           <div className="space-y-2">
             <Label>Kết quả then chốt (1–5)</Label>
             {krs.map((k, i) => (
-              <div key={k.id ?? `new-${i}`} className="grid grid-cols-[1fr_auto] gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_7rem_6rem_auto]">
-                <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder="VD: Lead từ website" className="col-span-2 sm:col-span-1" onChange={(e) => setKr(i, { title: e.target.value })} />
+              <div key={k.id ?? `new-${i}`} className="grid grid-cols-[1fr_1fr_auto] gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_7rem_6rem_auto]">
+                <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder="VD: Lead từ website" className="col-span-3 sm:col-span-1" onChange={(e) => setKr(i, { title: e.target.value })} />
                 <Input aria-label={`Chỉ tiêu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target} placeholder="Chỉ tiêu" onChange={(e) => setKr(i, { target: e.target.value })} />
                 <Input aria-label={`Đơn vị KR ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị" onChange={(e) => setKr(i, { unit: e.target.value })} />
                 <Button variant="ghost" size="icon" aria-label={`Bỏ KR ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
