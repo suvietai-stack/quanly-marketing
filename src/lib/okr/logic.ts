@@ -4,6 +4,17 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export type OkrConfidence = 'on_track' | 'at_risk' | 'off_track';
 export type OkrMonthStatus = 'open' | 'closed' | 'confirmed';
+export type OkrKrKind = 'increase' | 'decrease' | 'percent' | 'money' | 'done';
+
+/** Measurement kinds a staff member can pick for a Key Result. Mirrors okr_key_results.kind. */
+export const KR_KINDS: Record<OkrKrKind, { label: string; hint: string; needsStart: boolean; example: string }> = {
+  increase: { label: 'Số lượng (tăng)', hint: 'Đạt bao nhiêu trên chỉ tiêu', needsStart: false, example: 'VD: 100 lead, 20 video' },
+  decrease: { label: 'Giảm xuống', hint: 'Từ điểm bắt đầu giảm về mục tiêu', needsStart: true, example: 'VD: Chi phí/lead 50.000 → 30.000' },
+  percent: { label: 'Tỷ lệ %', hint: 'Tỷ lệ đi từ điểm bắt đầu đến mục tiêu', needsStart: true, example: 'VD: Tỷ lệ chốt 10% → 15%' },
+  money: { label: 'Tiền (VNĐ)', hint: 'Số tiền đạt được trên chỉ tiêu', needsStart: false, example: 'VD: Doanh thu web 200.000.000' },
+  done: { label: 'Hoàn thành / Chưa', hint: 'Việc chỉ có xong hoặc chưa xong', needsStart: false, example: 'VD: Ra mắt landing page mới' },
+};
+
 
 export const CONFIDENCE: Record<OkrConfidence, { label: string; dot: string; badge: string }> = {
   on_track: { label: 'Đúng hướng', dot: 'bg-emerald-500', badge: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-400' },
@@ -67,6 +78,21 @@ export function checkinWeeks(month: string, today: string = vnToday()): string[]
   const cur = weekStart(today);
   const inMonth = new Set(weeksOfMonth(month));
   return [cur, addDays(cur, -7)].filter((w) => inMonth.has(w));
+}
+
+/** % progress of a KR for its kind, clamped 0–100 (same formula as private.okr_kr_pct). */
+export function krProgress(kind: OkrKrKind, start: number, target: number, current: number): number {
+  const raw = kind === 'done' ? Math.min(current, 1) * 100 : target === start ? 0 : ((current - start) / (target - start)) * 100;
+  return Math.round(Math.max(0, Math.min(100, raw)) * 10) / 10;
+}
+
+/** Formats a KR value for its kind. */
+export function fmtKrValue(kind: OkrKrKind, v: number, unit = ''): string {
+  if (kind === 'done') return v >= 1 ? 'Đã xong' : 'Chưa xong';
+  const n = v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+  if (kind === 'money') return `${n} đ`;
+  if (kind === 'percent') return `${n}%`;
+  return unit ? `${n} ${unit}` : n;
 }
 
 /** % of target reached, capped at 100. */

@@ -14,8 +14,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth, useCurrentUser } from '@/lib/auth';
 import {
-  CONFIDENCE, MONTH_STATUS, addMonths, checkinWeeks, monthElapsedPct, monthLabel, monthStart, progressPct, vnToday,
-  weekLabel, weekStart, weekState, weeksOfMonth, weekDeadline, type CheckinState, type OkrConfidence,
+  CONFIDENCE, KR_KINDS, MONTH_STATUS, addMonths, checkinWeeks, fmtKrValue, krProgress, monthElapsedPct, monthLabel, monthStart, vnToday,
+  weekLabel, weekStart, weekState, weeksOfMonth, weekDeadline, type CheckinState, type OkrConfidence, type OkrKrKind,
 } from '@/lib/okr/logic';
 import {
   closeMonth, deleteObjective, okrErr, okrKeys, readOkrMonth, reviewMonth, saveCheckin, saveObjective,
@@ -24,7 +24,11 @@ import {
 
 const fmtNum = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : 0);
-const krPct = (k: OkrKeyResult) => k.final_pct ?? progressPct(k.current, k.target);
+const krPct = (k: OkrKeyResult) => k.final_pct ?? krProgress(k.kind, k.start_value, k.target, k.current);
+/** "35 / 100 lead", "40.000 đ → mục tiêu 30.000 đ", "Chưa xong". */
+const krLine = (k: OkrKeyResult, v = k.current) => k.kind === 'done' ? fmtKrValue('done', v)
+  : k.kind === 'decrease' || k.kind === 'percent' ? `${fmtKrValue(k.kind, v, k.unit)} · mục tiêu ${fmtKrValue(k.kind, k.target, k.unit)} (từ ${fmtKrValue(k.kind, k.start_value, k.unit)})`
+  : `${fmtKrValue(k.kind, v, k.unit)} / ${fmtKrValue(k.kind, k.target, k.unit)}`;
 const objPct = (o: OkrObjective) => avg(o.key_results.map(krPct));
 
 function barTone(pct: number, elapsed: number) {
@@ -151,7 +155,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
         <div className="rounded-3xl border border-dashed p-6 text-center sm:p-8">
           <Target className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
           <p className="font-medium">Chưa có mục tiêu cho {monthLabel(month).toLowerCase()}</p>
-          <p className="text-sm text-muted-foreground">Đặt 1–3 mục tiêu, mỗi mục tiêu 1–5 kết quả đo được bằng số.</p>
+          <p className="text-sm text-muted-foreground">Đặt 1–3 mục tiêu, mỗi mục tiêu có thể chia thành nhiều kết quả then chốt (tối đa 10).</p>
         </div>
       ) : objectives.map((o) => (
         <ObjectiveCard key={o.id} o={o} checkins={checkins} elapsed={elapsed}
@@ -239,7 +243,7 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
               </div>
               <ProgressBar pct={p} elapsed={elapsed} />
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground tabular-nums">{fmtNum(k.current)} / {fmtNum(k.target)} {k.unit}{k.final_pct != null && ' · đã chốt'}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">{krLine(k)}{k.final_pct != null && ' · đã chốt'}</p>
                 <ConfidenceBadge value={k.confidence} />
               </div>
             </li>
@@ -270,7 +274,7 @@ function CheckinHistory({ krs, rows }: { krs: OkrKeyResult[]; rows: OkrCheckin[]
             <p className="font-medium">Tuần {weekLabel(w)}{wr.some((r) => r.is_late) && <Badge variant="outline" className="ml-2 border-amber-500/50 text-amber-700">Nộp muộn</Badge>}</p>
             <ul className="mt-1 space-y-0.5">
               {wr.map((r) => { const k = krs.find((x) => x.id === r.kr_id); return k && (
-                <li key={r.id} className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 rounded-full ${CONFIDENCE[r.confidence].dot}`} />{k.title}: <strong>{fmtNum(r.value)}</strong>/{fmtNum(k.target)} {k.unit}</li>
+                <li key={r.id} className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 rounded-full ${CONFIDENCE[r.confidence].dot}`} />{k.title}: <strong>{krLine(k, r.value)}</strong></li>
               ); })}
             </ul>
             {note && <div className="mt-2 space-y-0.5 text-muted-foreground">
@@ -285,16 +289,27 @@ function CheckinHistory({ krs, rows }: { krs: OkrKeyResult[]; rows: OkrCheckin[]
   );
 }
 
-type KrDraft = { id?: string; title: string; target: string; unit: string };
+type KrDraft = { id?: string; title: string; kind: OkrKrKind; start: string; target: string; unit: string };
+const emptyKr = (): KrDraft => ({ title: '', kind: 'increase', start: '', target: '', unit: '' });
+const MAX_KRS = 10;
+function krDraftError(k: KrDraft): string | null {
+  if (!k.title.trim()) return 'Nhập tên KR';
+  if (k.kind === 'done') return null;
+  const t = Number(k.target), st = KR_KINDS[k.kind].needsStart ? Number(k.start) : 0;
+  if (k.target === '' || !(t >= 0)) return 'Nhập mục tiêu';
+  if (KR_KINDS[k.kind].needsStart && (k.start === '' || !(st >= 0))) return 'Nhập điểm bắt đầu';
+  if (k.kind === 'decrease' ? t >= st : t <= st) return k.kind === 'decrease' ? 'Mục tiêu phải nhỏ hơn điểm bắt đầu' : 'Mục tiêu phải lớn hơn điểm bắt đầu';
+  return null;
+}
 
 function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string; objective: OkrObjective | null; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(objective?.title ?? '');
   const [description, setDescription] = useState(objective?.description ?? '');
-  const [krs, setKrs] = useState<KrDraft[]>(objective?.key_results.map((k) => ({ id: k.id, title: k.title, target: String(k.target), unit: k.unit })) ?? [{ title: '', target: '', unit: '' }]);
-  const valid = title.trim() && krs.length > 0 && krs.every((k) => k.title.trim() && Number(k.target) > 0);
+  const [krs, setKrs] = useState<KrDraft[]>(objective?.key_results.map((k) => ({ id: k.id, title: k.title, kind: k.kind, start: String(k.start_value), target: k.kind === 'done' ? '1' : String(k.target), unit: k.unit })) ?? [emptyKr()]);
+  const valid = title.trim() && krs.length > 0 && krs.every((k) => !krDraftError(k));
   const save = useMutation({
     mutationFn: () => saveObjective({ id: objective?.id ?? null, month, title: title.trim(), description: description.trim(),
-      krs: krs.map((k) => ({ id: k.id, title: k.title.trim(), target: Number(k.target), unit: k.unit.trim() })) }),
+      krs: krs.map((k) => ({ id: k.id, title: k.title.trim(), kind: k.kind, start: KR_KINDS[k.kind].needsStart ? Number(k.start) : 0, target: k.kind === 'done' ? 1 : Number(k.target), unit: k.kind === 'increase' ? k.unit.trim() : '' })) }),
     onSuccess: () => { toast.success(objective ? 'Đã lưu mục tiêu' : 'Đã thêm mục tiêu'); onSaved(); onClose(); },
     onError: (e) => toast.error(okrErr(e)),
   });
@@ -304,7 +319,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>{objective ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} · {monthLabel(month)}</DialogTitle>
-          <DialogDescription>Mục tiêu (O) là điều bạn muốn đạt. Kết quả then chốt (KR) là con số chứng minh bạn đã đạt.</DialogDescription>
+          <DialogDescription>Mục tiêu (O) là điều bạn muốn đạt. Chia mục tiêu thành các kết quả then chốt (KR) nhỏ, mỗi KR chọn một kiểu đo.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5"><Label htmlFor="okr-title">Mục tiêu</Label>
@@ -312,16 +327,37 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
           <div className="space-y-1.5"><Label htmlFor="okr-desc">Mô tả (không bắt buộc)</Label>
             <Textarea id="okr-desc" rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></div>
           <div className="space-y-2">
-            <Label>Kết quả then chốt (1–5)</Label>
-            {krs.map((k, i) => (
-              <div key={k.id ?? `new-${i}`} className="grid grid-cols-[1fr_1fr_auto] gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_7rem_6rem_auto]">
-                <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder="VD: Lead từ website" className="col-span-3 sm:col-span-1" onChange={(e) => setKr(i, { title: e.target.value })} />
-                <Input aria-label={`Chỉ tiêu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target} placeholder="Chỉ tiêu" onChange={(e) => setKr(i, { target: e.target.value })} />
-                <Input aria-label={`Đơn vị KR ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị" onChange={(e) => setKr(i, { unit: e.target.value })} />
-                <Button variant="ghost" size="icon" aria-label={`Bỏ KR ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
-              </div>
-            ))}
-            {krs.length < 5 && <Button variant="outline" size="sm" onClick={() => setKrs((xs) => [...xs, { title: '', target: '', unit: '' }])}><Plus className="mr-1 h-4 w-4" />Thêm KR</Button>}
+            <Label>Kết quả then chốt (KR) · {krs.length}/{MAX_KRS}</Label>
+            {krs.map((k, i) => {
+              const meta = KR_KINDS[k.kind];
+              const err = k.title.trim() || k.target || k.start ? krDraftError(k) : null;
+              return (
+                <div key={k.id ?? `new-${i}`} className="space-y-2 rounded-2xl border p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
+                    <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder={meta.example.replace(/^VD: /, 'VD: ')} onChange={(e) => setKr(i, { title: e.target.value })} />
+                    <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Bỏ KR ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Kiểu đo KR ${i + 1}`}>
+                    {(Object.keys(KR_KINDS) as OkrKrKind[]).map((kk) => (
+                      <button key={kk} type="button" role="radio" aria-checked={k.kind === kk}
+                        className={`min-h-8 rounded-full border px-3 text-xs transition ${k.kind === kk ? 'border-primary bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'}`}
+                        onClick={() => setKr(i, { kind: kk })}>{KR_KINDS[kk].label}</button>
+                    ))}
+                  </div>
+                  {k.kind !== 'done' && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {meta.needsStart && <Input aria-label={`Điểm bắt đầu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.start} placeholder={k.kind === 'percent' ? 'Bắt đầu (%)' : 'Bắt đầu'} onChange={(e) => setKr(i, { start: e.target.value })} />}
+                      <Input aria-label={`Mục tiêu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target}
+                        placeholder={k.kind === 'money' ? 'Mục tiêu (đ)' : k.kind === 'percent' ? 'Mục tiêu (%)' : 'Mục tiêu'} onChange={(e) => setKr(i, { target: e.target.value })} />
+                      {k.kind === 'increase' && <Input aria-label={`Đơn vị KR ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
+                    </div>
+                  )}
+                  <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}</p>
+                </div>
+              );
+            })}
+            {krs.length < MAX_KRS && <Button variant="outline" size="sm" onClick={() => setKrs((xs) => [...xs, emptyKr()])}><Plus className="mr-1 h-4 w-4" />Thêm KR</Button>}
             {objective && <p className="text-xs text-muted-foreground">Bỏ một KR sẽ xoá luôn các check-in của KR đó.</p>}
           </div>
         </div>
@@ -358,7 +394,7 @@ function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { obje
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>Check-in tuần</DialogTitle>
-          <DialogDescription>Cập nhật số đã đạt (cộng dồn từ đầu tháng) và mức tự tin cho từng KR. Hạn: 20:00 Chủ nhật.</DialogDescription>
+          <DialogDescription>Nhập con số hiện tại (cộng dồn từ đầu tháng) và mức tự tin cho từng KR. Hạn: 20:00 Chủ nhật.</DialogDescription>
         </DialogHeader>
         {weeks.length > 1 && (
           <div className="flex flex-wrap gap-2">{weeks.map((w) => <Button key={w} size="sm" variant={w === week ? 'default' : 'outline'} onClick={() => switchWeek(w)}>Tuần {weekLabel(w)}</Button>)}</div>
@@ -372,8 +408,17 @@ function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { obje
                 <div key={k.id} className="space-y-2 rounded-xl border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm">{k.title}</span>
-                    <span className="flex items-center gap-1.5 text-sm"><Input aria-label={`Đã đạt: ${k.title}`} type="number" inputMode="decimal" min={0} className="h-10 w-24 text-base"
-                      value={vals[k.id]?.value ?? ''} onChange={(e) => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], value: e.target.value } }))} />/ {fmtNum(k.target)} {k.unit}</span>
+                    {k.kind === 'done' ? (
+                      <span className="flex gap-1.5">{[0, 1].map((v) => (
+                        <button key={v} type="button" aria-pressed={vals[k.id]?.value === String(v)}
+                          className={`min-h-10 rounded-full border px-3 text-sm ${vals[k.id]?.value === String(v) ? (v ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-700' : 'border-foreground bg-foreground/5 font-medium') : 'hover:bg-muted'}`}
+                          onClick={() => setVals((x) => ({ ...x, [k.id]: { ...x[k.id], value: String(v) } }))}>{v ? 'Đã xong' : 'Chưa xong'}</button>
+                      ))}</span>
+                    ) : (
+                      <span className="flex items-center gap-1.5 text-sm"><Input aria-label={`Hiện tại: ${k.title}`} type="number" inputMode="decimal" min={0} className="h-10 w-28 text-base"
+                        value={vals[k.id]?.value ?? ''} onChange={(e) => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], value: e.target.value } }))} />
+                        <span className="text-muted-foreground">{k.kind === 'decrease' || k.kind === 'percent' ? `→ ${fmtKrValue(k.kind, k.target, k.unit)}` : `/ ${fmtKrValue(k.kind, k.target, k.unit)}`}</span></span>
+                    )}
                   </div>
                   <div className="flex gap-1.5" role="radiogroup" aria-label={`Mức tự tin: ${k.title}`}>
                     {(Object.keys(CONFIDENCE) as OkrConfidence[]).map((c) => (
@@ -412,10 +457,10 @@ function CloseDialog({ month, objectives, onClose, onSaved }: { month: string; o
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle>Chốt OKR {monthLabel(month).toLowerCase()}</DialogTitle>
-          <DialogDescription>Sau khi chốt, bạn không sửa hay check-in được nữa. Kết quả tính theo số đã đạt / chỉ tiêu (tối đa 100%).</DialogDescription>
+          <DialogDescription>Sau khi chốt, bạn không sửa hay check-in được nữa. % hoàn thành tính theo kiểu đo của từng KR (tối đa 100%).</DialogDescription>
         </DialogHeader>
         <ul className="space-y-1 text-sm">
-          {objectives.flatMap((o) => o.key_results).map((k) => <li key={k.id} className="flex justify-between gap-2"><span>{k.title}</span><strong>{progressPct(k.current, k.target)}%</strong></li>)}
+          {objectives.flatMap((o) => o.key_results).map((k) => <li key={k.id} className="flex justify-between gap-2"><span>{k.title}</span><strong>{krPct(k)}%</strong></li>)}
         </ul>
         <div className="space-y-1.5"><Label htmlFor="okr-lesson">Bài học rút ra</Label>
           <Textarea id="okr-lesson" rows={3} maxLength={4000} value={lesson} placeholder="Điều gì hiệu quả, điều gì cần làm khác tháng sau?" onChange={(e) => setLesson(e.target.value)} /></div>
