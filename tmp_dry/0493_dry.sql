@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS public.k3d_config (
   work_days smallint[] NOT NULL DEFAULT '{1,2,3,4,5,6}',
   remind_plan time DEFAULT '08:15',
   remind_close time[] NOT NULL DEFAULT '{17:30,23:00}',
+  start_from date NOT NULL DEFAULT '2026-12-04',
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   CONSTRAINT k3d_config_days CHECK (work_days <@ '{1,2,3,4,5,6,7}'::smallint[] AND cardinality(work_days) BETWEEN 1 AND 7),
@@ -54,7 +55,7 @@ BEGIN
   SELECT * INTO c FROM public.k3d_config WHERE unit_id='default';
   IF NOT FOUND THEN
     c.unit_id:='default'; c.plan_by:='08:30'; c.close_by:='24:00'; c.work_days:='{1,2,3,4,5,6}';
-    c.remind_plan:='08:15'; c.remind_close:='{17:30,23:00}';
+    c.remind_plan:='08:15'; c.remind_close:='{17:30,23:00}'; c.start_from:='2026-12-04';
   END IF;
   RETURN c;
 END $$;
@@ -72,7 +73,8 @@ CREATE OR REPLACE FUNCTION private.k3d_on_leave(_u uuid, _d date) RETURNS boolea
     AND _d BETWEEN (l.payload->>'start_date')::date AND (l.payload->>'end_date')::date)
 $$;
 CREATE OR REPLACE FUNCTION private.k3d_obligated(_u uuid, _d date) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
-  SELECT extract(isodow FROM _d)::smallint = ANY((private.k3d_cfg(_u,_d)).work_days) AND NOT private.k3d_on_leave(_u,_d)
+  SELECT _d >= c.start_from AND extract(isodow FROM _d)::smallint = ANY(c.work_days) AND NOT private.k3d_on_leave(_u,_d)
+  FROM (SELECT (private.k3d_cfg(_u,_d)).*) c
 $$;
 
 -- Tạo/ghi nhận ngày: chụp hạn lập/hạn chốt tại thời điểm lập việc đầu tiên.
@@ -327,7 +329,7 @@ BEGIN
   days AS (SELECT cf.*, g::date dd FROM cf CROSS JOIN generate_series(m0::timestamp, lastd::timestamp, interval '1 day') g),
   calc AS (
     SELECT x.uid, x.dd,
-      (extract(isodow FROM x.dd)::smallint = ANY((x.c).work_days) AND NOT private.k3d_on_leave(x.uid,x.dd)) obl,
+      (x.dd >= (x.c).start_from AND extract(isodow FROM x.dd)::smallint = ANY((x.c).work_days) AND NOT private.k3d_on_leave(x.uid,x.dd)) obl,
       coalesce(k.plan_due, (x.dd + (x.c).plan_by) AT TIME ZONE 'Asia/Ho_Chi_Minh') pdue,
       coalesce(k.close_due, (x.dd + (x.c).close_by) AT TIME ZONE 'Asia/Ho_Chi_Minh') cdue,
       k.first_planned_at fp, k.closed_at ca, s.n, s.extra, s.avgp
@@ -382,14 +384,14 @@ BEGIN
     'rows',coalesce((SELECT jsonb_agg(jsonb_build_object('unit_id',c.unit_id,
         'unit_name',CASE WHEN c.unit_id='default' THEN 'Mặc định toàn công ty' ELSE u.name END,
         'plan_by',to_char(c.plan_by,'HH24:MI'),'close_by',CASE WHEN c.close_by='24:00' THEN '24:00' ELSE to_char(c.close_by,'HH24:MI') END,
-        'work_days',c.work_days,'remind_plan',to_char(c.remind_plan,'HH24:MI'),
+        'work_days',c.work_days,'start_from',c.start_from,'remind_plan',to_char(c.remind_plan,'HH24:MI'),
         'remind_close',(SELECT coalesce(jsonb_agg(to_char(r,'HH24:MI')),'[]'::jsonb) FROM unnest(c.remind_close) r))
       ORDER BY c.unit_id<>'default', u.name) FROM public.k3d_config c LEFT JOIN public.org_units u ON u.id=c.unit_id),'[]'::jsonb),
     'units',coalesce((SELECT jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'kind',u.kind) ORDER BY u.name)
       FROM public.org_units u WHERE u.active AND u.kind IN ('block','system','department')),'[]'::jsonb));
 END $$;
 CREATE OR REPLACE FUNCTION public.k3d_config_save(_unit text, _plan_by time, _close_by time, _work_days smallint[],
-  _remind_plan time, _remind_close time[])
+  _remind_plan time, _remind_close time[], _start_from date DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE uid uuid := auth.uid(); r time;
 BEGIN
@@ -403,11 +405,13 @@ BEGIN
   FOREACH r IN ARRAY coalesce(_remind_close,'{}') LOOP
     IF r <= _plan_by OR r >= _close_by THEN RAISE EXCEPTION 'Giờ nhắc tổng kết phải nằm giữa hạn lập và hạn chốt.'; END IF;
   END LOOP;
-  INSERT INTO public.k3d_config(unit_id,plan_by,close_by,work_days,remind_plan,remind_close,updated_at,updated_by)
+  INSERT INTO public.k3d_config(unit_id,plan_by,close_by,work_days,remind_plan,remind_close,start_from,updated_at,updated_by)
   VALUES (_unit,_plan_by,_close_by,(SELECT array_agg(DISTINCT x ORDER BY x) FROM unnest(_work_days) x),_remind_plan,
-    coalesce((SELECT array_agg(DISTINCT x ORDER BY x) FROM unnest(_remind_close) x),'{}'),now(),uid)
+    coalesce((SELECT array_agg(DISTINCT x ORDER BY x) FROM unnest(_remind_close) x),'{}'),
+    coalesce(_start_from,(SELECT start_from FROM public.k3d_config WHERE unit_id='default'),'2026-12-04'),now(),uid)
   ON CONFLICT (unit_id) DO UPDATE SET plan_by=excluded.plan_by, close_by=excluded.close_by, work_days=excluded.work_days,
-    remind_plan=excluded.remind_plan, remind_close=excluded.remind_close, updated_at=now(), updated_by=uid;
+    remind_plan=excluded.remind_plan, remind_close=excluded.remind_close,
+    start_from=coalesce(_start_from, k3d_config.start_from), updated_at=now(), updated_by=uid;
 END $$;
 CREATE OR REPLACE FUNCTION public.k3d_config_delete(_unit text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
@@ -419,6 +423,7 @@ BEGIN
   DELETE FROM public.k3d_config WHERE unit_id=_unit;
 END $$;
 
+-- (Ngày trước start_from của phòng: không tính, không nhắc.)
 -- Nhắc việc: chạy mỗi 15 phút, mỗi người tự theo giờ của phòng mình. Không nhắc Khối Marketing (làm riêng sau),
 -- ngày nghỉ và người nghỉ phép. Thông báo trong app + đẩy về điện thoại (biz_k3_remind).
 CREATE OR REPLACE FUNCTION public.k3d_reminder_tick()
@@ -480,9 +485,9 @@ DROP FUNCTION IF EXISTS private.k3d_plan_due(date);
 DROP FUNCTION IF EXISTS private.k3d_close_due(date);
 
 REVOKE ALL ON FUNCTION public.k3d_day_close(date,text,jsonb), public.k3d_month_stats(date,text), public.k3d_config_read(),
-  public.k3d_config_save(text,time,time,smallint[],time,time[]), public.k3d_config_delete(text) FROM PUBLIC, anon;
+  public.k3d_config_save(text,time,time,smallint[],time,time[],date), public.k3d_config_delete(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.k3d_day_close(date,text,jsonb), public.k3d_month_stats(date,text), public.k3d_config_read(),
-  public.k3d_config_save(text,time,time,smallint[],time,time[]), public.k3d_config_delete(text) TO authenticated;
+  public.k3d_config_save(text,time,time,smallint[],time,time[],date), public.k3d_config_delete(text) TO authenticated;
 DO $$ DECLARE a uuid; b uuid; e1 text; e2 text; e3 text; r jsonb; ms jsonb; tm jsonb; cfg jsonb; n int; u uuid := '4a03d311-1e80-4c9f-8ec9-e8fad8f710e8';
 BEGIN
  PERFORM set_config('request.jwt.claims', json_build_object('sub',u,'role','authenticated')::text, true);
@@ -504,7 +509,7 @@ BEGIN
  RAISE EXCEPTION 'DRYRUN_RESULT %', jsonb_build_object('e1',e1,'e2',e2,'e3',e3,
    'items',(SELECT jsonb_agg(jsonb_build_object('t',x->>'title','p',x->>'priority','pct',x->>'pct')) FROM jsonb_array_elements(r->'items') x),
    'cfgday',r->'config','obl',r->'obligated',
-   'me_month',(ms->'people'->0) - 'days','me_days',jsonb_array_length(ms->'people'->0->'days'),
+   'me_days',jsonb_array_length(ms->'people'->0->'days'),
    'cfg_rows',jsonb_array_length(cfg->'rows'),'units',jsonb_array_length(cfg->'units'),
    'team_n',jsonb_array_length(tm->'people'),'dung',(SELECT x - 'days' FROM jsonb_array_elements(tm->'people') x WHERE x->>'user_id'=u::text),
    'tick',n)::text;
