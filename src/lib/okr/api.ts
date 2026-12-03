@@ -22,7 +22,13 @@ export interface OkrMonth {
   user_id: string; month: string; status: OkrMonthStatus; lesson: string | null; closed_at: string | null;
   confirmed_by: string | null; confirmed_at: string | null; review_note: string | null;
 }
-export interface OkrMonthData { objectives: OkrObjective[]; checkins: OkrCheckin[]; months: OkrMonth[] }
+/** Check-in tuần = nhân sự tự đánh giá theo KG; lead nhận xét và đánh dấu đã trao đổi (không bắt buộc). */
+export interface OkrReview {
+  id: string; objective_id: string; user_id: string; week_start: string; confidence: OkrConfidence;
+  done: string | null; blockers: string | null; next_steps: string | null; is_late: boolean; submitted_at: string;
+  lead_note: string | null; lead_by: string | null; lead_at: string | null; discussed: boolean;
+}
+export interface OkrMonthData { objectives: OkrObjective[]; checkins: OkrCheckin[]; reviews: OkrReview[]; months: OkrMonth[] }
 
 const num = (v: unknown) => Number(v ?? 0);
 
@@ -47,8 +53,14 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
     if (c.error) throw c.error;
     checkins = (c.data ?? []).map((x: any) => ({ ...x, value: num(x.value) }));
   }
+  let reviews: OkrReview[] = [];
+  if (objectives.length) {
+    const r = await db.from('okr_reviews').select('*').in('objective_id', objectives.map((o) => o.id)).order('week_start');
+    if (r.error) throw r.error;
+    reviews = r.data ?? [];
+  }
   objectives.sort((a, b) => Number(b.is_focus) - Number(a.is_focus) || a.sort - b.sort);
-  return { objectives, checkins, months: m.data ?? [] };
+  return { objectives, checkins, reviews, months: m.data ?? [] };
 }
 
 export const okrKeys = {
@@ -77,3 +89,11 @@ export const closeMonth = (month: string, lesson: string) => rpc('okr_month_clos
 
 export const reviewMonth = (userId: string, month: string, approve: boolean, note: string) =>
   rpc('okr_month_review', { _user: userId, _month: month, _approve: approve, _note: note });
+
+export const saveReview = (p: { objectiveId: string; week: string; confidence: OkrConfidence; done: string; blockers: string; next: string }) =>
+  rpc('okr_review_save', { _objective_id: p.objectiveId, _week_start: p.week, _confidence: p.confidence, _done: p.done, _blockers: p.blockers, _next: p.next }) as Promise<{ id: string; is_late: boolean }>;
+
+export const leadReview = (id: string, note: string, discussed: boolean) => rpc('okr_review_lead', { _review_id: id, _note: note, _discussed: discussed });
+
+/** "Cập nhật số" của KF: Số lượng/Tiền nhập tổng hiện có (phần từ 3K hằng ngày tự cộng thêm); kiểu khác nhập thẳng. */
+export const setKrValue = (krId: string, value: number) => rpc('okr_kr_set_value', { _kr_id: krId, _value: value });

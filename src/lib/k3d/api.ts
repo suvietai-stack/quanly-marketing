@@ -8,7 +8,7 @@ export const k3dErr = (e: unknown) => (e as { message?: string })?.message || 'C
 export interface K3dItem {
   id: string; work_date: string; title: string; kind: K3dKind; steps: { t: string; d: boolean }[]; result_at: string | null;
   start_value: number; target: number; current: number; unit: string | null; priority: K3dPriority; note: string | null;
-  vn: string | null; gb: string | null; carried_from: string | null; carried_to: string | null;
+  vn: string | null; gb: string | null; carried_from: string | null; carried_to: string | null; kr_id: string | null; kr_title: string | null;
   created_at: string; late_added: boolean; pct: number;
 }
 export interface K3dDay {
@@ -16,8 +16,10 @@ export interface K3dDay {
   plan_due: string; close_due: string; obligated: boolean; focus_max: number;
   config: { plan_by: string; close_by: string; work_days: number[] };
   first_planned_at: string | null; closed_at: string | null; note: string | null;
-  items: K3dItem[]; carry: K3dItem[];
+  items: K3dItem[]; carry: K3dItem[]; krs: K3dKf[];
 }
+/** KF trong Mục tiêu KG tháng này của chính mình — chọn khi lập việc để kết quả tự cộng dồn. */
+export interface K3dKf { id: string; title: string; kind: K3dKind; unit: string; target: number; current: number; start_value: number; is_focus: boolean; objective: string; objective_focus: boolean }
 export interface K3dPerson {
   user_id: string; full_name: string; unit_id: string; unit_name: string; block_name: string; position: string;
   items: number; done: number; avg_pct: number; late_added: number; vngb: number; obligated: boolean;
@@ -58,7 +60,7 @@ export const k3dKeys = {
 
 export async function readDay(userId: string | null, date: string, unit: string | null = null): Promise<K3dDay> {
   const d = await call<any>('k3d_day_read', { _user: userId, _date: date, _unit: unit });
-  return { ...d, items: (d.items ?? []).map(item), carry: (d.carry ?? []).map(item) };
+  return { ...d, items: (d.items ?? []).map(item), carry: (d.carry ?? []).map(item), krs: (d.krs ?? []).map((k: any) => ({ ...k, target: n(k.target), current: n(k.current), start_value: n(k.start_value) })) };
 }
 export async function readTeam(date: string, unit: string): Promise<K3dTeam> {
   const d = await call<any>('k3d_team_read', { _date: date, _unit: unit });
@@ -77,11 +79,11 @@ export const saveConfig = (r: Omit<K3dConfigRow, 'unit_name'>) => call<void>('k3
 export const deleteConfig = (unit: string) => call<void>('k3d_config_delete', { _unit: unit });
 
 export interface K3dItemInput {
-  id: string | null; date: string; title: string; kind: K3dKind; start: number; target: number | null; unit: string; priority: K3dPriority; steps: string[];
+  id: string | null; date: string; title: string; kind: K3dKind; start: number; target: number | null; unit: string; priority: K3dPriority; steps: string[]; krId: string | null;
 }
 export const saveItem = (x: K3dItemInput) => call<string>('k3d_item_save', {
   _id: x.id, _date: x.date, _title: x.title, _kind: x.kind, _start: x.start, _target: x.target, _unit: x.unit, _priority: x.priority,
-  _steps: x.kind === 'checklist' ? x.steps : null,
+  _steps: x.kind === 'checklist' ? x.steps : null, _kr_id: x.krId,
 });
 export const checkItem = (id: string, done: boolean[], note: string) => call<void>('k3d_item_check', { _id: id, _done: done, _note: note });
 export const updateItem = (id: string, current: number, note: string) => call<void>('k3d_item_update', { _id: id, _current: current, _note: note });

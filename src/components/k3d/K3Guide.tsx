@@ -16,7 +16,7 @@ export function useGuideOnce(uid: string) {
 }
 
 const K = [
-  { k: 'KG', name: 'Mục tiêu lớn', text: 'Cái đích của tháng/quý. Đặt ở Mục tiêu OKR hoặc kế hoạch tháng — không lập lại trong 3K.', ex: 'Có 200 đại lý mới trong tháng', cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' },
+  { k: 'KG', name: 'Mục tiêu lớn', text: 'Cái đích của tháng. Đặt ở Mục tiêu KG, chia thành các KF — khi lập việc 3K chọn KF để kết quả tự cộng dồn.', ex: 'Có 200 đại lý mới trong tháng', cls: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' },
   { k: 'KF', name: 'Việc làm hôm nay', text: 'Mỗi dòng trong 3K là một KF — hành động cụ thể bạn làm trong ngày để tiến tới KG.', ex: 'Gọi điện cho đại lý mới', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' },
   { k: 'KPI', name: 'Con số đo KF', text: 'Cách đo xem KF đạt hay chưa: Xong/Chưa, Checklist, Số lượng, Tiền, Tỷ lệ %, Không vượt quá, Giảm xuống.', ex: '30 cuộc gọi', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' },
 ];

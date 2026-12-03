@@ -18,8 +18,8 @@ import {
   weekLabel, weekStart, weekState, weeksOfMonth, weekDeadline, type CheckinState, type OkrConfidence, type OkrKrKind,
 } from '@/lib/okr/logic';
 import {
-  closeMonth, deleteObjective, setObjectiveFocus, okrErr, okrKeys, readOkrMonth, reviewMonth, saveCheckin, saveObjective,
-  type OkrCheckin, type OkrKeyResult, type OkrMonth, type OkrMonthData, type OkrObjective,
+  closeMonth, deleteObjective, setObjectiveFocus, okrErr, okrKeys, readOkrMonth, reviewMonth, saveObjective, saveReview, leadReview, setKrValue,
+  type OkrKeyResult, type OkrMonth, type OkrMonthData, type OkrObjective, type OkrReview,
 } from '@/lib/okr/api';
 
 const fmtNum = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
@@ -30,6 +30,10 @@ const krLine = (k: OkrKeyResult, v = k.current) => k.kind === 'done' ? fmtKrValu
   : k.kind === 'decrease' || k.kind === 'percent' ? `${fmtKrValue(k.kind, v, k.unit)} · mục tiêu ${fmtKrValue(k.kind, k.target, k.unit)} (từ ${fmtKrValue(k.kind, k.start_value, k.unit)})`
   : `${fmtKrValue(k.kind, v, k.unit)} / ${fmtKrValue(k.kind, k.target, k.unit)}`;
 const objPct = (o: OkrObjective) => avg(o.key_results.map(krPct));
+/** Check-in tuần tính theo KG: mỗi KG một bản tự đánh giá. */
+const asRows = (rs: OkrReview[]) => rs.map((r) => ({ kr_id: r.objective_id, week_start: r.week_start, is_late: r.is_late }));
+const latestReview = (rs: OkrReview[], objectiveId: string) => [...rs].filter((r) => r.objective_id === objectiveId).sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
+const CUMULATIVE = new Set(['increase', 'money']);
 
 function barTone(pct: number, elapsed: number) {
   if (pct >= elapsed - 5) return 'bg-emerald-500';
@@ -77,20 +81,20 @@ export function OkrPage() {
   const [tab, setTab] = useState<'mine' | 'team'>('mine');
 
   if (!canUse && !canTeam) {
-    return <div className="space-y-3"><PageHeader title="Mục tiêu OKR" /><p className="text-muted-foreground">Bạn chưa được cấp quyền dùng Mục tiêu OKR.</p></div>;
+    return <div className="space-y-3"><PageHeader title="Mục tiêu KG" /><p className="text-muted-foreground">Bạn chưa được cấp quyền dùng Mục tiêu KG.</p></div>;
   }
   return (
     <div className="mx-auto max-w-5xl space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-center gap-3 md:justify-between">
         <div className="hidden min-w-0 md:block">
-          <h1 className="text-2xl font-bold tracking-tight">Mục tiêu OKR</h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">Đặt mục tiêu theo tháng · check-in mỗi tuần trước 20:00 Chủ nhật · chốt cuối tháng.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Mục tiêu KG</h1>
+          <p className="hidden text-sm text-muted-foreground sm:block">KG tháng → KF → 3K hằng ngày · tự đánh giá mỗi tuần trước 20:00 Chủ nhật · chốt cuối tháng.</p>
         </div>
         <MonthSwitcher month={month} onChange={setMonth} />
       </div>
       {canUse && canTeam ? (
         <Tabs value={tab} onValueChange={(v) => setTab(v as 'mine' | 'team')}>
-          <TabsList className="grid w-full grid-cols-2 sm:w-80"><TabsTrigger value="mine">OKR của tôi</TabsTrigger><TabsTrigger value="team">OKR của phòng</TabsTrigger></TabsList>
+          <TabsList className="grid w-full grid-cols-2 sm:w-80"><TabsTrigger value="mine">KG của tôi</TabsTrigger><TabsTrigger value="team">KG của phòng</TabsTrigger></TabsList>
           <TabsContent value="mine" className="mt-4"><MyOkr month={month} actor={user?.id} /></TabsContent>
           <TabsContent value="team" className="mt-4"><TeamOkr month={month} actor={user?.id} canConfirm={can('okr.confirm')} /></TabsContent>
         </Tabs>
@@ -119,10 +123,10 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   const focus = useMutation({ mutationFn: (o: OkrObjective) => setObjectiveFocus(o.id, !o.is_focus), onSuccess: refresh, onError: (e) => toast.error(okrErr(e)) });
   const del = useMutation({ mutationFn: deleteObjective, onSuccess: () => { toast.success('Đã xoá mục tiêu'); refresh(); }, onError: (e) => toast.error(okrErr(e)) });
 
-  if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải OKR…</p>;
-  if (q.error) return <p role="alert" className="text-sm text-destructive">Không tải được OKR: {okrErr(q.error)} <Button size="sm" variant="outline" onClick={() => q.refetch()}>Thử lại</Button></p>;
+  if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải KG…</p>;
+  if (q.error) return <p role="alert" className="text-sm text-destructive">Không tải được KG: {okrErr(q.error)} <Button size="sm" variant="outline" onClick={() => q.refetch()}>Thử lại</Button></p>;
 
-  const { objectives, checkins } = q.data;
+  const { objectives, reviews } = q.data;
   const status: OkrMonth['status'] = q.data.months[0]?.status ?? 'open';
   const info = q.data.months[0];
   const open = status === 'open';
@@ -130,36 +134,36 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   const allKrs = objectives.flatMap((o) => o.key_results);
   const weeks = checkinWeeks(month);
   const thisWeek = weekStart(vnToday());
-  const thisWeekState = weekState(thisWeek, allKrs.map((k) => k.id), checkins);
+  const thisWeekState = weekState(thisWeek, objectives.map((o) => o.id), asRows(reviews));
 
   const total = avg(objectives.map(objPct));
   const hoursLeft = Math.ceil((weekDeadline(thisWeek).getTime() - Date.now()) / 3600000);
-  const remind = open && allKrs.length > 0 && thisWeekState === 'upcoming' && hoursLeft <= 72;
-  const canCheckin = open && allKrs.length > 0 && weeks.length > 0;
+  const remind = open && objectives.length > 0 && thisWeekState === 'upcoming' && hoursLeft <= 72;
+  const canCheckin = open && objectives.length > 0 && weeks.length > 0;
 
   return (
     <div className={`space-y-3 sm:space-y-4 ${canCheckin ? 'pb-20 md:pb-0' : ''}`}>
       <SummaryCard total={total} elapsed={elapsed} status={status} weekState={thisWeekState} week={thisWeek} />
       {info?.review_note && status === 'open' && <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><strong>Góp ý của quản lý:</strong> {info.review_note}</p>}
-      {remind && <p className="flex items-center gap-2 rounded-2xl bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"><Clock className="h-4 w-4 shrink-0" />Còn {Math.max(hoursLeft, 0)} giờ đến hạn check-in (20:00 Chủ nhật).</p>}
+      {remind && <p className="flex items-center gap-2 rounded-2xl bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"><Clock className="h-4 w-4 shrink-0" />Còn {Math.max(hoursLeft, 0)} giờ đến hạn tự đánh giá tuần (20:00 Chủ nhật) — bắt buộc.</p>}
 
       {open && (
         <div className="flex gap-2">
-          <Button className="flex-1 sm:flex-none" onClick={() => setEditing('new')}><Plus className="mr-1.5 h-4 w-4" />Thêm mục tiêu</Button>
-          {canCheckin && <Button variant="secondary" className="hidden md:inline-flex" onClick={() => setCheckin(true)}><CalendarCheck className="mr-1.5 h-4 w-4" />Check-in tuần</Button>}
+          <Button className="flex-1 sm:flex-none" onClick={() => setEditing('new')}><Plus className="mr-1.5 h-4 w-4" />Thêm KG</Button>
+          {canCheckin && <Button variant="secondary" className="hidden md:inline-flex" onClick={() => setCheckin(true)}><CalendarCheck className="mr-1.5 h-4 w-4" />Tự đánh giá tuần</Button>}
           {objectives.length > 0 && <Button variant="outline" className="flex-1 sm:ml-auto sm:flex-none" onClick={() => setClosing(true)}><Lock className="mr-1.5 h-4 w-4" />Chốt tháng</Button>}
         </div>
       )}
-      {!open && <p className="flex items-start gap-2 rounded-2xl border bg-muted/40 p-3 text-sm"><Lock className="mt-0.5 h-4 w-4 shrink-0" /><span>OKR {monthLabel(month).toLowerCase()} đã chốt, chỉ xem.{info?.lesson && <span className="block text-muted-foreground">Bài học: {info.lesson}</span>}</span></p>}
+      {!open && <p className="flex items-start gap-2 rounded-2xl border bg-muted/40 p-3 text-sm"><Lock className="mt-0.5 h-4 w-4 shrink-0" /><span>KG {monthLabel(month).toLowerCase()} đã chốt, chỉ xem.{info?.lesson && <span className="block text-muted-foreground">Bài học: {info.lesson}</span>}</span></p>}
 
       {objectives.length === 0 ? (
         <div className="rounded-3xl border border-dashed p-6 text-center sm:p-8">
           <Target className="mx-auto mb-2 h-8 w-8 text-muted-foreground" />
           <p className="font-medium">Chưa có mục tiêu cho {monthLabel(month).toLowerCase()}</p>
-          <p className="text-sm text-muted-foreground">Đặt 1–3 mục tiêu, mỗi mục tiêu có thể chia thành nhiều kết quả then chốt (tối đa 10).</p>
+          <p className="text-sm text-muted-foreground">Đặt 1–3 KG, mỗi KG chia thành các KF (tối đa 10).</p>
         </div>
       ) : objectives.map((o) => (
-        <ObjectiveCard key={o.id} o={o} checkins={checkins} elapsed={elapsed}
+        <ObjectiveCard key={o.id} o={o} reviews={reviews} elapsed={elapsed} canUpdate={open} onSaved={refresh}
           actions={open && <div className="-mr-2 -mt-1 flex">
             <Button variant="ghost" size="icon" className="h-9 w-9" aria-pressed={o.is_focus} disabled={focus.isPending}
               aria-label={o.is_focus ? 'Bỏ đánh dấu mục tiêu trọng tâm' : 'Đánh dấu mục tiêu trọng tâm'} title="Mục tiêu trọng tâm"
@@ -172,7 +176,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
       {canCheckin && (
         <div className="sticky bottom-0 z-20 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur md:hidden">
           <Button className="h-12 w-full rounded-2xl text-base" onClick={() => setCheckin(true)}>
-            <CalendarCheck className="mr-2 h-5 w-5" />{thisWeekState === 'done' || thisWeekState === 'late' ? 'Cập nhật check-in tuần' : 'Check-in tuần này'}
+            <CalendarCheck className="mr-2 h-5 w-5" />{thisWeekState === 'done' || thisWeekState === 'late' ? 'Sửa tự đánh giá tuần' : 'Tự đánh giá tuần này'}
           </Button>
         </div>
       )}
@@ -181,7 +185,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
         <AlertDialogContent className="max-md:w-[calc(100%-2rem)] max-md:rounded-3xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Xoá mục tiêu này?</AlertDialogTitle>
-            <AlertDialogDescription>"{deleting?.title}" và toàn bộ KR, check-in của nó sẽ bị xoá, không khôi phục được.</AlertDialogDescription>
+            <AlertDialogDescription>"{deleting?.title}" và toàn bộ KF, check-in của nó sẽ bị xoá, không khôi phục được.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="max-md:flex-row max-md:gap-2">
             <AlertDialogCancel className="max-md:mt-0 max-md:flex-1">Huỷ</AlertDialogCancel>
@@ -191,7 +195,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
       </AlertDialog>
 
       {editing && <ObjectiveDialog month={month} objective={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
-      {checkin && <CheckinDialog objectives={objectives} checkins={checkins} weeks={weeks} onClose={() => setCheckin(false)} onSaved={refresh} />}
+      {checkin && <ReviewDialog objectives={objectives} reviews={reviews} weeks={weeks} onClose={() => setCheckin(false)} onSaved={refresh} />}
       {closing && <CloseDialog month={month} objectives={objectives} onClose={() => setClosing(false)} onSaved={refresh} />}
     </div>
   );
@@ -221,17 +225,22 @@ function SummaryCard({ total, elapsed, status, weekState: ws, week }: { total: n
   );
 }
 
-function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; checkins: OkrCheckin[]; elapsed: number; actions?: ReactNode }) {
+function ObjectiveCard({ o, reviews, elapsed, actions, canUpdate = false, onSaved }: { o: OkrObjective; reviews: OkrReview[]; elapsed: number; actions?: ReactNode; canUpdate?: boolean; onSaved?: () => void }) {
   const [history, setHistory] = useState(false);
-  const krIds = new Set(o.key_results.map((k) => k.id));
-  const rows = checkins.filter((c) => krIds.has(c.kr_id));
+  const [updating, setUpdating] = useState<OkrKeyResult | null>(null);
+  const rows = reviews.filter((r) => r.objective_id === o.id);
+  const last = latestReview(reviews, o.id);
   const pct = objPct(o);
   return (
     <section className={`rounded-3xl border bg-card p-4 sm:p-5 ${o.is_focus ? "border-amber-400/60 ring-1 ring-amber-400/30" : ""}`}>
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary sm:h-11 sm:w-11 sm:text-sm">{Math.round(pct)}%</div>
         <div className="min-w-0 flex-1">
-          {o.is_focus && <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />Mục tiêu trọng tâm</span>}
+          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">KG</span>
+            {o.is_focus && <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />KG trọng tâm</span>}
+            {last && <ConfidenceBadge value={last.confidence} />}
+          </div>
           <h3 className="font-semibold leading-snug">{o.title}</h3>
           {o.description && <p className="mt-0.5 text-sm text-muted-foreground">{o.description}</p>}
         </div>
@@ -243,13 +252,13 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
           return (
             <li key={k.id} className={`space-y-1.5 ${k.is_focus ? "-mx-2 rounded-2xl bg-amber-400/5 p-2" : ""}`}>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-sm font-medium leading-snug">{k.is_focus && <span className="mr-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />Trọng tâm</span>}{k.title}</span>
+                <span className="text-sm font-medium leading-snug"><span className="mr-1.5 rounded bg-blue-100 px-1 py-0.5 align-middle text-[10px] font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">KF</span>{k.is_focus && <span className="mr-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />Trọng tâm</span>}{k.title}</span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">{p}%</span>
               </div>
               <ProgressBar pct={p} elapsed={elapsed} />
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground tabular-nums">{krLine(k)}{k.final_pct != null && ' · đã chốt'}</p>
-                <ConfidenceBadge value={k.confidence} />
+                <p className="text-xs text-muted-foreground tabular-nums">{krLine(k)}{k.final_pct != null && ' · đã chốt'}{CUMULATIVE.has(k.kind) && k.final_pct == null && <span className="ml-1 text-blue-700 dark:text-blue-400">· tự cộng từ 3K</span>}</p>
+                {canUpdate && <button type="button" className="shrink-0 text-xs font-medium text-primary hover:underline" onClick={() => setUpdating(k)}>Cập nhật số</button>}
               </div>
             </li>
           );
@@ -258,39 +267,67 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
       {rows.length > 0 && (
         <div className="mt-4 border-t pt-3">
           <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setHistory((v) => !v)}>
-            {history ? 'Ẩn lịch sử check-in' : `Xem lịch sử check-in (${new Set(rows.map((r) => r.week_start)).size} tuần)`}
+            {history ? 'Ẩn lịch sử tự đánh giá' : `Xem lịch sử tự đánh giá (${rows.length} tuần)`}
           </button>
-          {history && <CheckinHistory krs={o.key_results} rows={rows} />}
+          {history && <ReviewHistory rows={rows} />}
         </div>
       )}
+      {updating && <KrValueDialog k={updating} onClose={() => setUpdating(null)} onSaved={() => onSaved?.()} />}
     </section>
   );
 }
 
-function CheckinHistory({ krs, rows }: { krs: OkrKeyResult[]; rows: OkrCheckin[] }) {
-  const weeks = [...new Set(rows.map((r) => r.week_start))].sort().reverse();
+function ReviewNotes({ r }: { r: OkrReview }) {
+  return (
+    <div className="space-y-0.5 text-muted-foreground">
+      {r.done && <p><span className="font-medium text-foreground">Nhận xét:</span> {r.done}</p>}
+      {r.blockers && <p><span className="font-medium text-foreground">Vướng:</span> {r.blockers}</p>}
+      {r.next_steps && <p><span className="font-medium text-foreground">Tuần tới:</span> {r.next_steps}</p>}
+      {r.lead_note && <p className="rounded-lg bg-primary/5 px-2 py-1 text-foreground"><span className="font-medium">Lead:</span> {r.lead_note}</p>}
+    </div>
+  );
+}
+
+function ReviewHistory({ rows }: { rows: OkrReview[] }) {
   return (
     <ol className="mt-3 space-y-3">
-      {weeks.map((w) => {
-        const wr = rows.filter((r) => r.week_start === w);
-        const note = wr.find((r) => r.done || r.blockers || r.next_steps);
-        return (
-          <li key={w} className="rounded-xl bg-muted/40 p-3 text-sm">
-            <p className="font-medium">Tuần {weekLabel(w)}{wr.some((r) => r.is_late) && <Badge variant="outline" className="ml-2 border-amber-500/50 text-amber-700">Nộp muộn</Badge>}</p>
-            <ul className="mt-1 space-y-0.5">
-              {wr.map((r) => { const k = krs.find((x) => x.id === r.kr_id); return k && (
-                <li key={r.id} className="flex flex-wrap items-center gap-2"><span className={`h-2 w-2 rounded-full ${CONFIDENCE[r.confidence].dot}`} />{k.title}: <strong>{krLine(k, r.value)}</strong></li>
-              ); })}
-            </ul>
-            {note && <div className="mt-2 space-y-0.5 text-muted-foreground">
-              {note.done && <p><span className="font-medium text-foreground">Đã làm:</span> {note.done}</p>}
-              {note.blockers && <p><span className="font-medium text-foreground">Vướng:</span> {note.blockers}</p>}
-              {note.next_steps && <p><span className="font-medium text-foreground">Tuần tới:</span> {note.next_steps}</p>}
-            </div>}
-          </li>
-        );
-      })}
+      {[...rows].sort((a, b) => b.week_start.localeCompare(a.week_start)).map((r) => (
+        <li key={r.id} className="rounded-xl bg-muted/40 p-3 text-sm">
+          <p className="flex flex-wrap items-center gap-2 font-medium">Tuần {weekLabel(r.week_start)} <ConfidenceBadge value={r.confidence} />
+            {r.is_late && <Badge variant="outline" className="border-amber-500/50 text-amber-700">Nộp muộn</Badge>}
+            {r.discussed && <Badge variant="outline" className="border-emerald-500/50 text-emerald-700">Đã trao đổi</Badge>}</p>
+          <div className="mt-1"><ReviewNotes r={r} /></div>
+        </li>
+      ))}
     </ol>
+  );
+}
+
+function KrValueDialog({ k, onClose, onSaved }: { k: OkrKeyResult; onClose: () => void; onSaved: () => void }) {
+  const [v, setV] = useState(String(k.current));
+  const save = useMutation({
+    mutationFn: (val: number) => setKrValue(k.id, val),
+    onSuccess: () => { toast.success('Đã cập nhật số'); onSaved(); onClose(); },
+    onError: (e) => toast.error(okrErr(e)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <DialogHeader><DialogTitle className="text-left">{k.title}</DialogTitle>
+          <DialogDescription className="text-left">{CUMULATIVE.has(k.kind) ? 'Nhập tổng hiện có của cả tháng. Kết quả từ 3K hằng ngày đã tự cộng sẵn — chỉ cần chỉnh khi có kết quả ngoài 3K.' : 'Nhập số mới nhất của KF này.'}</DialogDescription></DialogHeader>
+        {k.kind === 'done' ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="h-12" disabled={save.isPending} onClick={() => save.mutate(0)}>Chưa xong</Button>
+            <Button className="h-12" disabled={save.isPending} onClick={() => save.mutate(1)}>Đã xong</Button>
+          </div>
+        ) : <>
+          <div className="space-y-1.5"><Label htmlFor="kr-val">Hiện tại {k.unit ? `(${k.unit})` : k.kind === 'money' ? '(đ)' : k.kind === 'percent' ? '(%)' : ''}</Label>
+            <Input id="kr-val" type="number" inputMode="decimal" min={0} step="any" value={v} onChange={(e) => setV(e.target.value)} className="h-12 text-lg" />
+            <p className="text-xs text-muted-foreground">Mục tiêu: {fmtKrValue(k.kind, k.target, k.unit)}</p></div>
+          <DialogFooter><Button className="h-11 w-full sm:w-auto" disabled={v.trim() === '' || Number(v) < 0 || save.isPending} onClick={() => save.mutate(Number(v))}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button></DialogFooter>
+        </>}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -298,7 +335,7 @@ type KrDraft = { id?: string; title: string; kind: OkrKrKind; focus: boolean; st
 const emptyKr = (): KrDraft => ({ title: '', kind: 'increase', focus: false, start: '', target: '', unit: '' });
 const MAX_KRS = 10;
 function krDraftError(k: KrDraft): string | null {
-  if (!k.title.trim()) return 'Nhập tên KR';
+  if (!k.title.trim()) return 'Nhập tên KF';
   if (k.kind === 'done') return null;
   const t = Number(k.target), st = KR_KINDS[k.kind].needsStart ? Number(k.start) : 0;
   if (k.target === '' || !(t >= 0)) return 'Nhập mục tiêu';
@@ -323,16 +360,16 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
-          <DialogTitle>{objective ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} · {monthLabel(month)}</DialogTitle>
-          <DialogDescription>Mục tiêu (O) là điều bạn muốn đạt. Chia mục tiêu thành các kết quả then chốt (KR) nhỏ, mỗi KR chọn một kiểu đo.</DialogDescription>
+          <DialogTitle>{objective ? 'Sửa KG' : 'Thêm KG'} · {monthLabel(month)}</DialogTitle>
+          <DialogDescription>KG là mục tiêu lớn của tháng. Chia KG thành các KF (việc/bước chính), mỗi KF chọn một cách đo KPI. Việc 3K hằng ngày gắn vào KF sẽ tự cộng dồn.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="space-y-1.5"><Label htmlFor="okr-title">Mục tiêu</Label>
+          <div className="space-y-1.5"><Label htmlFor="okr-title">KG – mục tiêu lớn của tháng</Label>
             <Input id="okr-title" value={title} maxLength={300} placeholder="VD: Website thành kênh ra khách chính" onChange={(e) => setTitle(e.target.value)} /></div>
           <div className="space-y-1.5"><Label htmlFor="okr-desc">Mô tả (không bắt buộc)</Label>
             <Textarea id="okr-desc" rows={2} value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></div>
           <div className="space-y-2">
-            <Label>Kết quả then chốt (KR) · {krs.length}/{MAX_KRS}</Label>
+            <Label>Kết quả then chốt (KF) · {krs.length}/{MAX_KRS}</Label>
             {krs.map((k, i) => {
               const meta = KR_KINDS[k.kind];
               const err = k.title.trim() || k.target || k.start ? krDraftError(k) : null;
@@ -340,12 +377,12 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
                 <div key={k.id ?? `new-${i}`} className="space-y-2 rounded-2xl border p-3">
                   <div className="flex items-center gap-2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
-                    <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder={meta.example.replace(/^VD: /, 'VD: ')} onChange={(e) => setKr(i, { title: e.target.value })} />
-                    <Button variant="ghost" size="icon" className="shrink-0" aria-pressed={k.focus} aria-label={k.focus ? `Bỏ đánh dấu trọng tâm KR ${i + 1}` : `Đánh dấu KR ${i + 1} là trọng tâm`}
-                      title="KR trọng tâm" onClick={() => setKr(i, { focus: !k.focus })}><Star className={`h-4 w-4 ${k.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} /></Button>
-                    <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Bỏ KR ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+                    <Input aria-label={`Tên KF ${i + 1}`} value={k.title} maxLength={300} placeholder={meta.example.replace(/^VD: /, 'VD: ')} onChange={(e) => setKr(i, { title: e.target.value })} />
+                    <Button variant="ghost" size="icon" className="shrink-0" aria-pressed={k.focus} aria-label={k.focus ? `Bỏ đánh dấu trọng tâm KF ${i + 1}` : `Đánh dấu KF ${i + 1} là trọng tâm`}
+                      title="KF trọng tâm" onClick={() => setKr(i, { focus: !k.focus })}><Star className={`h-4 w-4 ${k.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} /></Button>
+                    <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Bỏ KF ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
                   </div>
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Kiểu đo KR ${i + 1}`}>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Kiểu đo KF ${i + 1}`}>
                     {(Object.keys(KR_KINDS) as OkrKrKind[]).map((kk) => (
                       <button key={kk} type="button" role="radio" aria-checked={k.kind === kk}
                         className={`min-h-8 rounded-full border px-3 text-xs transition ${k.kind === kk ? 'border-primary bg-primary/10 font-semibold text-primary' : 'hover:bg-muted'}`}
@@ -354,18 +391,18 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
                   </div>
                   {k.kind !== 'done' && (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {meta.needsStart && <Input aria-label={`Điểm bắt đầu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.start} placeholder={k.kind === 'percent' ? 'Bắt đầu (%)' : 'Bắt đầu'} onChange={(e) => setKr(i, { start: e.target.value })} />}
-                      <Input aria-label={`Mục tiêu KR ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target}
+                      {meta.needsStart && <Input aria-label={`Điểm bắt đầu KF ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.start} placeholder={k.kind === 'percent' ? 'Bắt đầu (%)' : 'Bắt đầu'} onChange={(e) => setKr(i, { start: e.target.value })} />}
+                      <Input aria-label={`Mục tiêu KF ${i + 1}`} type="number" inputMode="decimal" min={0} value={k.target}
                         placeholder={k.kind === 'money' ? 'Mục tiêu (đ)' : k.kind === 'percent' ? 'Mục tiêu (%)' : 'Mục tiêu'} onChange={(e) => setKr(i, { target: e.target.value })} />
-                      {k.kind === 'increase' && <Input aria-label={`Đơn vị KR ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
+                      {k.kind === 'increase' && <Input aria-label={`Đơn vị KF ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
                     </div>
                   )}
-                  <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}{!err && ' · Bấm ⭐ để đánh dấu KR trọng tâm.'}</p>
+                  <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}{!err && ' · Bấm ⭐ để đánh dấu KF trọng tâm.'}</p>
                 </div>
               );
             })}
-            {krs.length < MAX_KRS && <Button variant="outline" size="sm" onClick={() => setKrs((xs) => [...xs, emptyKr()])}><Plus className="mr-1 h-4 w-4" />Thêm KR</Button>}
-            {objective && <p className="text-xs text-muted-foreground">Bỏ một KR sẽ xoá luôn các check-in của KR đó.</p>}
+            {krs.length < MAX_KRS && <Button variant="outline" size="sm" onClick={() => setKrs((xs) => [...xs, emptyKr()])}><Plus className="mr-1 h-4 w-4" />Thêm KF</Button>}
+            {objective && <p className="text-xs text-muted-foreground">Bỏ một KF sẽ xoá luôn các check-in của KF đó.</p>}
           </div>
         </div>
         <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang lưu…' : 'Lưu mục tiêu'}</Button></DialogFooter>
@@ -374,79 +411,59 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
   );
 }
 
-function CheckinDialog({ objectives, checkins, weeks, onClose, onSaved }: { objectives: OkrObjective[]; checkins: OkrCheckin[]; weeks: string[]; onClose: () => void; onSaved: () => void }) {
+type ReviewDraft = { confidence: OkrConfidence | ''; done: string; blockers: string; next: string };
+function ReviewDialog({ objectives, reviews, weeks, onClose, onSaved }: { objectives: OkrObjective[]; reviews: OkrReview[]; weeks: string[]; onClose: () => void; onSaved: () => void }) {
   const [week, setWeek] = useState(weeks[0]);
-  const krs = objectives.flatMap((o) => o.key_results);
-  const existing = (krId: string, w: string) => checkins.find((c) => c.kr_id === krId && c.week_start === w);
-  const initial = (w: string) => Object.fromEntries(krs.map((k) => { const e = existing(k.id, w); return [k.id, { value: String(e?.value ?? k.current), confidence: (e?.confidence ?? k.confidence ?? '') as OkrConfidence | '' }]; }));
-  const [vals, setVals] = useState(() => initial(weeks[0]));
-  const firstNote = (w: string) => checkins.find((c) => c.week_start === w && krs.some((k) => k.id === c.kr_id));
-  const [done, setDone] = useState(firstNote(weeks[0])?.done ?? '');
-  const [blockers, setBlockers] = useState(firstNote(weeks[0])?.blockers ?? '');
-  const [next, setNext] = useState(firstNote(weeks[0])?.next_steps ?? '');
+  const initial = (w: string) => Object.fromEntries(objectives.map((o) => {
+    const r = reviews.find((x) => x.objective_id === o.id && x.week_start === w);
+    return [o.id, { confidence: r?.confidence ?? '', done: r?.done ?? '', blockers: r?.blockers ?? '', next: r?.next_steps ?? '' } as ReviewDraft];
+  }));
+  const [vals, setVals] = useState<Record<string, ReviewDraft>>(() => initial(weeks[0]));
   const late = Date.now() > weekDeadline(week).getTime();
-  const valid = krs.every((k) => vals[k.id]?.confidence && vals[k.id]?.value !== '' && Number(vals[k.id]?.value) >= 0);
+  const valid = objectives.every((o) => vals[o.id]?.confidence && vals[o.id]?.done.trim());
+  const set = (id: string, patch: Partial<ReviewDraft>) => setVals((x) => ({ ...x, [id]: { ...x[id], ...patch } }));
   const save = useMutation({
     mutationFn: async () => {
-      for (const k of krs) {
-        await saveCheckin({ krId: k.id, week, value: Number(vals[k.id].value), confidence: vals[k.id].confidence as OkrConfidence, done, blockers, next });
+      for (const o of objectives) {
+        const d = vals[o.id];
+        await saveReview({ objectiveId: o.id, week, confidence: d.confidence as OkrConfidence, done: d.done, blockers: d.blockers, next: d.next });
       }
     },
-    onSuccess: () => { toast.success(late ? 'Đã check-in (nộp muộn)' : 'Đã check-in tuần'); onSaved(); onClose(); },
+    onSuccess: () => { toast.success(late ? 'Đã gửi tự đánh giá (nộp muộn)' : 'Đã gửi tự đánh giá tuần'); onSaved(); onClose(); },
     onError: (e) => { toast.error(okrErr(e)); onSaved(); },
   });
-  const switchWeek = (w: string) => { setWeek(w); setVals(initial(w)); const n = firstNote(w); setDone(n?.done ?? ''); setBlockers(n?.blockers ?? ''); setNext(n?.next_steps ?? ''); };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
-          <DialogTitle>Check-in tuần</DialogTitle>
-          <DialogDescription>Nhập con số hiện tại (cộng dồn từ đầu tháng) và mức tự tin cho từng KR. Hạn: 20:00 Chủ nhật.</DialogDescription>
+          <DialogTitle>Tự đánh giá tuần</DialogTitle>
+          <DialogDescription>Số liệu KF tự lấy từ 3K hằng ngày — chỉ cần đánh giá mức tự tin và nhận xét cho từng KG. Bắt buộc, hạn 20:00 Chủ nhật.</DialogDescription>
         </DialogHeader>
         {weeks.length > 1 && (
-          <div className="flex flex-wrap gap-2">{weeks.map((w) => <Button key={w} size="sm" variant={w === week ? 'default' : 'outline'} onClick={() => switchWeek(w)}>Tuần {weekLabel(w)}</Button>)}</div>
+          <div className="flex flex-wrap gap-2">{weeks.map((w) => <Button key={w} size="sm" variant={w === week ? 'default' : 'outline'} onClick={() => { setWeek(w); setVals(initial(w)); }}>Tuần {weekLabel(w)}</Button>)}</div>
         )}
-        {late && <p className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-700">Tuần này đã quá hạn 20:00 Chủ nhật — check-in sẽ được ghi nhận là nộp muộn.</p>}
-        <div className="space-y-3">
+        {late && <p className="rounded-lg bg-amber-500/10 p-2 text-sm text-amber-700">Tuần này đã quá hạn 20:00 Chủ nhật — sẽ ghi nhận là nộp muộn.</p>}
+        <div className="space-y-4">
           {objectives.map((o) => (
-            <div key={o.id} className="space-y-2">
-              <p className="text-sm font-semibold">{o.title}</p>
-              {o.key_results.map((k) => (
-                <div key={k.id} className="space-y-2 rounded-xl border p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm">{k.title}</span>
-                    {k.kind === 'done' ? (
-                      <span className="flex gap-1.5">{[0, 1].map((v) => (
-                        <button key={v} type="button" aria-pressed={vals[k.id]?.value === String(v)}
-                          className={`min-h-10 rounded-full border px-3 text-sm ${vals[k.id]?.value === String(v) ? (v ? 'border-emerald-500 bg-emerald-500/10 font-medium text-emerald-700' : 'border-foreground bg-foreground/5 font-medium') : 'hover:bg-muted'}`}
-                          onClick={() => setVals((x) => ({ ...x, [k.id]: { ...x[k.id], value: String(v) } }))}>{v ? 'Đã xong' : 'Chưa xong'}</button>
-                      ))}</span>
-                    ) : (
-                      <span className="flex items-center gap-1.5 text-sm"><Input aria-label={`Hiện tại: ${k.title}`} type="number" inputMode="decimal" min={0} className="h-10 w-28 text-base"
-                        value={vals[k.id]?.value ?? ''} onChange={(e) => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], value: e.target.value } }))} />
-                        <span className="text-muted-foreground">{k.kind === 'decrease' || k.kind === 'percent' ? `→ ${fmtKrValue(k.kind, k.target, k.unit)}` : `/ ${fmtKrValue(k.kind, k.target, k.unit)}`}</span></span>
-                    )}
-                  </div>
-                  <div className="flex gap-1.5" role="radiogroup" aria-label={`Mức tự tin: ${k.title}`}>
-                    {(Object.keys(CONFIDENCE) as OkrConfidence[]).map((c) => (
-                      <button key={c} type="button" role="radio" aria-checked={vals[k.id]?.confidence === c}
-                        className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border px-2 text-sm transition sm:flex-none sm:px-3 ${vals[k.id]?.confidence === c ? 'border-foreground bg-foreground/5 font-medium' : 'hover:bg-muted'}`}
-                        onClick={() => setVals((v) => ({ ...v, [k.id]: { ...v[k.id], confidence: c } }))}>
-                        <span className={`h-2.5 w-2.5 rounded-full ${CONFIDENCE[c].dot}`} />{CONFIDENCE[c].label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+            <div key={o.id} className="space-y-3 rounded-2xl border p-3">
+              <div className="flex items-start justify-between gap-2"><p className="font-semibold leading-snug"><span className="mr-1.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">KG</span>{o.title}</p><span className="shrink-0 text-sm font-semibold tabular-nums">{Math.round(objPct(o))}%</span></div>
+              <ul className="space-y-1 text-xs text-muted-foreground">{o.key_results.map((k) => <li key={k.id} className="flex justify-between gap-2"><span className="truncate">KF · {k.title}</span><span className="shrink-0 tabular-nums">{krLine(k)}</span></li>)}</ul>
+              <div className="flex gap-1.5" role="radiogroup" aria-label={`Mức tự tin: ${o.title}`}>
+                {(Object.keys(CONFIDENCE) as OkrConfidence[]).map((c) => (
+                  <button key={c} type="button" role="radio" aria-checked={vals[o.id]?.confidence === c}
+                    className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full border px-2 text-sm transition sm:flex-none sm:px-3 ${vals[o.id]?.confidence === c ? 'border-foreground bg-foreground/5 font-medium' : 'hover:bg-muted'}`}
+                    onClick={() => set(o.id, { confidence: c })}><span className={`h-2.5 w-2.5 rounded-full ${CONFIDENCE[c].dot}`} />{CONFIDENCE[c].label}</button>
+                ))}
+              </div>
+              <div className="space-y-1.5"><Label htmlFor={`rv-done-${o.id}`}>Nhận xét: tuần qua làm được gì?</Label><Textarea id={`rv-done-${o.id}`} rows={2} maxLength={2000} value={vals[o.id]?.done ?? ''} onChange={(e) => set(o.id, { done: e.target.value })} /></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5"><Label htmlFor={`rv-block-${o.id}`}>Đang vướng gì</Label><Textarea id={`rv-block-${o.id}`} rows={2} maxLength={2000} value={vals[o.id]?.blockers ?? ''} onChange={(e) => set(o.id, { blockers: e.target.value })} /></div>
+                <div className="space-y-1.5"><Label htmlFor={`rv-next-${o.id}`}>Tuần tới tập trung gì</Label><Textarea id={`rv-next-${o.id}`} rows={2} maxLength={2000} value={vals[o.id]?.next ?? ''} onChange={(e) => set(o.id, { next: e.target.value })} /></div>
+              </div>
             </div>
           ))}
-          <div className="grid gap-3">
-            <div className="space-y-1.5"><Label htmlFor="ci-done">Tuần qua đã làm gì</Label><Textarea id="ci-done" rows={2} maxLength={2000} value={done} onChange={(e) => setDone(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ci-block">Đang vướng gì</Label><Textarea id="ci-block" rows={2} maxLength={2000} value={blockers} onChange={(e) => setBlockers(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ci-next">Tuần tới sẽ làm gì</Label><Textarea id="ci-next" rows={2} maxLength={2000} value={next} onChange={(e) => setNext(e.target.value)} /></div>
-          </div>
         </div>
-        <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang gửi…' : 'Gửi check-in'}</Button></DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-4 gap-2 border-t bg-background px-4 pt-3 max-md:flex-row sm:-mx-6 sm:px-6"><Button variant="outline" className="max-md:flex-1" onClick={onClose}>Huỷ</Button><Button className="max-md:flex-1" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang gửi…' : 'Gửi tự đánh giá'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -456,15 +473,15 @@ function CloseDialog({ month, objectives, onClose, onSaved }: { month: string; o
   const [lesson, setLesson] = useState('');
   const save = useMutation({
     mutationFn: () => closeMonth(month, lesson.trim()),
-    onSuccess: () => { toast.success('Đã chốt OKR tháng, chờ quản lý xác nhận'); onSaved(); onClose(); },
+    onSuccess: () => { toast.success('Đã chốt KG tháng, chờ quản lý xác nhận'); onSaved(); onClose(); },
     onError: (e) => toast.error(okrErr(e)),
   });
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto max-md:left-0 max-md:right-0 max-md:top-auto max-md:bottom-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:rounded-b-none max-md:rounded-t-3xl max-md:p-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
-          <DialogTitle>Chốt OKR {monthLabel(month).toLowerCase()}</DialogTitle>
-          <DialogDescription>Sau khi chốt, bạn không sửa hay check-in được nữa. % hoàn thành tính theo kiểu đo của từng KR (tối đa 100%).</DialogDescription>
+          <DialogTitle>Chốt KG {monthLabel(month).toLowerCase()}</DialogTitle>
+          <DialogDescription>Sau khi chốt, bạn không sửa hay check-in được nữa. % hoàn thành tính theo kiểu đo của từng KF (tối đa 100%).</DialogDescription>
         </DialogHeader>
         <ul className="space-y-1 text-sm">
           {objectives.flatMap((o) => o.key_results).map((k) => <li key={k.id} className="flex justify-between gap-2"><span>{k.title}</span><strong>{krPct(k)}%</strong></li>)}
@@ -487,19 +504,19 @@ function TeamOkr({ month, actor, canConfirm }: { month: string; actor: string | 
     const ids = new Set([...q.data.objectives.map((o) => o.user_id), ...q.data.months.map((m) => m.user_id)]);
     return [...ids].map((id) => {
       const objectives = q.data.objectives.filter((o) => o.user_id === id);
-      const krs = objectives.flatMap((o) => o.key_results);
+      const rv = q.data.reviews.filter((r) => r.user_id === id);
       return {
         id, name: users.find((u) => u.id === id)?.fullName ?? 'Nhân viên', objectives,
-        pct: avg(objectives.map(objPct)), offTrack: krs.filter((k) => k.confidence === 'off_track').length,
-        weekStates: weeks.map((w) => weekState(w, krs.map((k) => k.id), q.data.checkins)),
+        pct: avg(objectives.map(objPct)), offTrack: objectives.filter((o) => { const l = latestReview(rv, o.id); return l && l.confidence !== 'on_track'; }).length,
+        weekStates: weeks.map((w) => weekState(w, objectives.map((o) => o.id), asRows(rv))),
         month: q.data.months.find((m) => m.user_id === id),
       };
     }).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   }, [q.data, users, weeks]);
 
-  if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải OKR của phòng…</p>;
-  if (q.error) return <p role="alert" className="text-sm text-destructive">Không tải được OKR: {okrErr(q.error)} <Button size="sm" variant="outline" onClick={() => q.refetch()}>Thử lại</Button></p>;
-  if (rows.length === 0) return <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Chưa ai đặt OKR cho {monthLabel(month).toLowerCase()}.</p>;
+  if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải KG của phòng…</p>;
+  if (q.error) return <p role="alert" className="text-sm text-destructive">Không tải được KG: {okrErr(q.error)} <Button size="sm" variant="outline" onClick={() => q.refetch()}>Thử lại</Button></p>;
+  if (rows.length === 0) return <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">Chưa ai đặt KG cho {monthLabel(month).toLowerCase()}.</p>;
   const viewRow = rows.find((r) => r.id === viewing);
 
   return (
@@ -519,7 +536,7 @@ function TeamOkr({ month, actor, canConfirm }: { month: string; actor: string | 
                 <div className="flex gap-1.5" aria-label="Check-in theo tuần">
                   {r.weekStates.map((s, i) => { const I = STATE_UI[s].icon; return <I key={weeks[i]} aria-label={`${weekLabel(weeks[i])}: ${STATE_UI[s].label}`} className={`h-4 w-4 ${STATE_UI[s].cls}`} />; })}
                 </div>
-                <span className="text-xs text-muted-foreground">{r.offTrack > 0 && <span className="mr-2 font-medium text-red-600">{r.offTrack} KR khó đạt</span>}{MONTH_STATUS[r.month?.status ?? 'open']}</span>
+                <span className="text-xs text-muted-foreground">{r.offTrack > 0 && <span className="mr-2 font-medium text-red-600">{r.offTrack} KG có rủi ro</span>}{MONTH_STATUS[r.month?.status ?? 'open']}</span>
               </div>
             </button>
           </li>
@@ -528,7 +545,7 @@ function TeamOkr({ month, actor, canConfirm }: { month: string; actor: string | 
       <div className="hidden overflow-x-auto rounded-2xl border md:block">
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-            <tr><th className="p-3 font-medium">Nhân viên</th><th className="p-3 font-medium">Hoàn thành</th><th className="p-3 font-medium">KR khó đạt</th>
+            <tr><th className="p-3 font-medium">Nhân viên</th><th className="p-3 font-medium">Hoàn thành</th><th className="p-3 font-medium">KG có rủi ro</th>
               {weeks.map((w) => <th key={w} className="p-3 text-center font-medium">{weekLabel(w).split(' – ')[0]}</th>)}
               <th className="p-3 font-medium">Tháng</th><th className="p-3" /></tr>
           </thead>
@@ -562,7 +579,7 @@ function MemberDetail({ month, row, data, canConfirm, actor, onDone }: {
   const [note, setNote] = useState('');
   const review = useMutation({
     mutationFn: (approve: boolean) => reviewMonth(row.id, month, approve, note.trim()),
-    onSuccess: (_d, approve) => { toast.success(approve ? 'Đã xác nhận OKR tháng' : 'Đã trả lại cho nhân viên'); qc.invalidateQueries({ queryKey: okrKeys.all(actor) }); onDone(); },
+    onSuccess: (_d, approve) => { toast.success(approve ? 'Đã xác nhận KG tháng' : 'Đã trả lại cho nhân viên'); qc.invalidateQueries({ queryKey: okrKeys.all(actor) }); onDone(); },
     onError: (e) => toast.error(okrErr(e)),
   });
   const status = row.month?.status ?? 'open';
@@ -571,7 +588,8 @@ function MemberDetail({ month, row, data, canConfirm, actor, onDone }: {
       <SheetHeader><SheetTitle>{row.name} · {monthLabel(month)}</SheetTitle></SheetHeader>
       <p className="text-sm text-muted-foreground">{MONTH_STATUS[status]}{row.month?.lesson && <><br /><span className="text-foreground">Bài học:</span> {row.month.lesson}</>}</p>
       {row.objectives.length === 0 && <p className="text-sm text-muted-foreground">Chưa có mục tiêu.</p>}
-      {row.objectives.map((o) => <ObjectiveCard key={o.id} o={o} checkins={data.checkins} elapsed={monthElapsedPct(month)} />)}
+      <LeadReviews objectives={row.objectives} reviews={data.reviews.filter((r) => r.user_id === row.id)} actor={actor} />
+      {row.objectives.map((o) => <ObjectiveCard key={o.id} o={o} reviews={data.reviews} elapsed={monthElapsedPct(month)} />)}
       {canConfirm && status === 'closed' && (
         <div className="space-y-2 rounded-2xl border p-4">
           <Label htmlFor="okr-review">Góp ý (không bắt buộc)</Label>
@@ -582,6 +600,48 @@ function MemberDetail({ month, row, data, canConfirm, actor, onDone }: {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Sáng thứ 2: lead xem tự đánh giá của nhân viên, ghi nhận xét và tích "Đã trao đổi" nếu có ngồi cùng (không bắt buộc). */
+function LeadReviews({ objectives, reviews, actor }: { objectives: OkrObjective[]; reviews: OkrReview[]; actor: string | undefined }) {
+  const weeks = [...new Set(reviews.map((r) => r.week_start))].sort().reverse();
+  const [week, setWeek] = useState(weeks[0]);
+  if (!weeks.length) return <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">Chưa có tự đánh giá tuần nào.</p>;
+  const w = week ?? weeks[0];
+  return (
+    <div className="space-y-3 rounded-2xl border bg-muted/30 p-3">
+      <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">Check-in tuần</p>
+        {weeks.slice(0, 4).map((x) => <Button key={x} size="sm" variant={x === w ? 'default' : 'outline'} onClick={() => setWeek(x)}>{weekLabel(x).split(' – ')[0]}</Button>)}</div>
+      {objectives.map((o) => { const r = reviews.find((x) => x.objective_id === o.id && x.week_start === w); return (
+        <div key={o.id} className="space-y-2 rounded-xl border bg-card p-3 text-sm">
+          <p className="font-medium">{o.title}</p>
+          {r ? <><div className="flex flex-wrap items-center gap-2"><ConfidenceBadge value={r.confidence} />{r.is_late && <Badge variant="outline" className="border-amber-500/50 text-amber-700">Nộp muộn</Badge>}</div>
+            <ReviewNotes r={{ ...r, lead_note: null }} /><LeadBox r={r} actor={actor} /></>
+            : <p className="text-muted-foreground">Chưa tự đánh giá tuần này.</p>}
+        </div>
+      ); })}
+    </div>
+  );
+}
+
+function LeadBox({ r, actor }: { r: OkrReview; actor: string | undefined }) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState(r.lead_note ?? '');
+  const [discussed, setDiscussed] = useState(r.discussed);
+  const save = useMutation({
+    mutationFn: () => leadReview(r.id, note, discussed),
+    onSuccess: () => { toast.success('Đã lưu nhận xét'); qc.invalidateQueries({ queryKey: okrKeys.all(actor) }); },
+    onError: (e) => toast.error(okrErr(e)),
+  });
+  return (
+    <div className="space-y-2 border-t pt-2">
+      <Textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nhận xét / chỉ đạo của lead (không bắt buộc)" aria-label="Nhận xét của lead" />
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={discussed} onChange={(e) => setDiscussed(e.target.checked)} />Đã ngồi trao đổi</label>
+        <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Đang lưu…' : 'Lưu'}</Button>
+      </div>
     </div>
   );
 }

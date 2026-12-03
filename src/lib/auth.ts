@@ -31,7 +31,7 @@ export type PermissionGroup =
   | "Social"
   | "Local"
   | "Video"
-  | "Mục tiêu OKR"
+  | "Mục tiêu KG"
   | "Thiết Kế"
   | "Báo Cáo"
   | "Cài Đặt"
@@ -356,10 +356,10 @@ export const PERMISSIONS: PermissionDef[] = [
   P("local.growth_delete", "Xóa kỳ báo cáo Local", "Local", "Tăng trưởng"),
   P("local.report", "Xem báo cáo local", "Local", "Tăng trưởng"),
 
-  // ===== Mục tiêu OKR (Marketing) =====
-  P("okr.use", "Tự đặt OKR tháng và check-in hằng tuần", "Mục tiêu OKR", "Nhân viên"),
-  P("okr.view_team", "Xem OKR và check-in của cả phòng", "Mục tiêu OKR", "Quản lý"),
-  P("okr.confirm", "Xác nhận chốt OKR tháng của nhân viên", "Mục tiêu OKR", "Quản lý"),
+  // ===== Mục tiêu KG (KG tháng → KF, trước đây là OKR) =====
+  P("okr.use", "Tự đặt KG tháng và tự đánh giá check-in hằng tuần", "Mục tiêu KG", "Nhân viên"),
+  P("okr.view_team", "Xem KG, check-in và nhận xét check-in của cả phòng", "Mục tiêu KG", "Quản lý"),
+  P("okr.confirm", "Xác nhận chốt KG tháng của nhân viên", "Mục tiêu KG", "Quản lý"),
 
   // ===== G. Video =====
   P("video.view", "Xem video", "Video", "Dữ liệu"),
