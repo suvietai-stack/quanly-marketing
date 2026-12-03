@@ -54,6 +54,12 @@ describe('Marketing OKR date rules (Vietnam time)', () => {
     expect(krProgress('decrease', 50_000, 30_000, 60_000)).toBe(0);
     expect(krProgress('percent', 10, 15, 12.5)).toBe(50);
     expect(krProgress('done', 0, 1, 0)).toBe(0);
+    expect(krProgress('budget', 0, 30_000_000, 12_000_000)).toBe(100);
+    expect(krProgress('budget', 0, 30_000_000, 40_000_000)).toBe(75);
+    expect(krProgress('max', 0, 50_000, 0)).toBe(0);
+    expect(krProgress('max', 0, 50_000, 62_500)).toBe(80);
+    expect(krProgress('ratio', 0, 4, 3)).toBe(75);
+    expect(krProgress('checklist', 0, 4, 2)).toBe(50);
     expect(krProgress('done', 0, 1, 1)).toBe(100);
     expect(fmtKrValue('done', 1)).toBe('Đã xong');
     expect(fmtKrValue('percent', 12.5)).toBe('12,5%');

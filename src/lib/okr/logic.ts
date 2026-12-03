@@ -1,20 +1,24 @@
 // Marketing OKR date rules. Mirrors private.okr_today/okr_week_deadline in
 // drizzle/migrations/0487_marketing_okr.sql — the database stays authoritative.
+import type { K3dKind } from '@/lib/k3d/logic';
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export type OkrConfidence = 'on_track' | 'at_risk' | 'off_track';
 export type OkrMonthStatus = 'open' | 'closed' | 'confirmed';
-export type OkrKrKind = 'increase' | 'decrease' | 'percent' | 'money' | 'done';
+export type OkrKrKind = K3dKind;
 
-/** Measurement kinds a staff member can pick for a Key Result. Mirrors okr_key_results.kind. */
-export const KR_KINDS: Record<OkrKrKind, { label: string; hint: string; needsStart: boolean; example: string }> = {
-  increase: { label: 'Số lượng (tăng)', hint: 'Đạt bao nhiêu trên chỉ tiêu', needsStart: false, example: 'VD: 300 lead, 40 bài, 12 video' },
-  decrease: { label: 'Giảm xuống', hint: 'Từ điểm bắt đầu giảm về mục tiêu', needsStart: true, example: 'VD: Chi phí/lead 60.000 → 45.000' },
-  percent: { label: 'Tỷ lệ %', hint: 'Tỷ lệ đi từ điểm bắt đầu đến mục tiêu', needsStart: true, example: 'VD: Tỷ lệ lead → đơn 8% → 12%' },
-  money: { label: 'Tiền (VNĐ)', hint: 'Số tiền đạt được trên chỉ tiêu', needsStart: false, example: 'VD: Doanh thu kênh online 300.000.000' },
-  done: { label: 'Hoàn thành / Chưa', hint: 'Việc chỉ có xong hoặc chưa xong', needsStart: false, example: 'VD: Ra mắt landing page chiến dịch Tết' },
+/** Cách đo KF — cùng bộ với 3K hằng ngày (src/lib/k3d/logic.ts). Mirrors okr_key_results.kind. */
+export const KR_KINDS: Record<OkrKrKind, { label: string; icon: string; hint: string; needsStart: boolean; example: string }> = {
+  increase: { label: 'Số lượng', icon: '🔢', hint: 'Đạt bao nhiêu trên chỉ tiêu — 3K tự cộng dồn', needsStart: false, example: 'VD: 300 lead, 40 bài, 12 video' },
+  money: { label: 'Tiền', icon: '💰', hint: 'Số tiền đạt được — 3K tự cộng dồn', needsStart: false, example: 'VD: Doanh thu kênh online 300.000.000' },
+  budget: { label: 'Ngân sách tối đa', icon: '🧾', hint: 'Tổng chi không vượt ngân sách — 3K tự cộng dồn', needsStart: false, example: 'VD: Ngân sách quảng cáo ≤ 30.000.000' },
+  percent: { label: 'Tỷ lệ %', icon: '📊', hint: 'Đạt ít nhất tỷ lệ — nhập số mới nhất', needsStart: false, example: 'VD: CTR ≥ 2%, tỷ lệ lead → đơn ≥ 12%' },
+  max: { label: 'Chi phí / Không vượt quá', icon: '🏷️', hint: 'Càng thấp càng tốt — nhập số mới nhất', needsStart: false, example: 'VD: CPL ≤ 45.000 đ, số lần sửa ≤ 2' },
+  ratio: { label: 'Hệ số', icon: '✖️', hint: 'Đạt ít nhất hệ số — nhập số mới nhất', needsStart: false, example: 'VD: ROAS ≥ 4x' },
+  done: { label: 'Xong / Chưa', icon: '✅', hint: 'Việc chỉ có xong hoặc chưa xong', needsStart: false, example: 'VD: Ra mắt landing page chiến dịch Tết' },
+  checklist: { label: 'Checklist', icon: '☑️', hint: 'Việc gồm nhiều bước — tích từng bước', needsStart: false, example: 'VD: Brief → key visual → landing → chạy ads' },
+  decrease: { label: 'Giảm xuống', icon: '📉', hint: 'Từ điểm bắt đầu giảm về mục tiêu', needsStart: true, example: 'VD: Chi phí/lead 60.000 → 45.000' },
 };
-
 
 export const CONFIDENCE: Record<OkrConfidence, { label: string; dot: string; badge: string }> = {
   on_track: { label: 'Đúng hướng', dot: 'bg-emerald-500', badge: 'border-emerald-500/50 text-emerald-700 dark:text-emerald-400' },
@@ -82,7 +86,10 @@ export function checkinWeeks(month: string, today: string = vnToday()): string[]
 
 /** % progress of a KR for its kind, clamped 0–100 (same formula as private.okr_kr_pct). */
 export function krProgress(kind: OkrKrKind, start: number, target: number, current: number): number {
-  const raw = kind === 'done' ? Math.min(current, 1) * 100 : target === start ? 0 : ((current - start) / (target - start)) * 100;
+  const raw = kind === 'done' ? Math.min(current, 1) * 100
+    : kind === 'budget' ? (current <= target ? 100 : (target / current) * 100)
+    : kind === 'max' ? (current <= 0 ? 0 : current <= target ? 100 : (target / current) * 100)
+    : target === start ? 0 : ((current - start) / (target - start)) * 100;
   return Math.round(Math.max(0, Math.min(100, raw)) * 10) / 10;
 }
 
@@ -90,8 +97,10 @@ export function krProgress(kind: OkrKrKind, start: number, target: number, curre
 export function fmtKrValue(kind: OkrKrKind, v: number, unit = ''): string {
   if (kind === 'done') return v >= 1 ? 'Đã xong' : 'Chưa xong';
   const n = v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-  if (kind === 'money') return `${n} đ`;
+  if (kind === 'money' || kind === 'budget') return `${n} đ`;
   if (kind === 'percent') return `${n}%`;
+  if (kind === 'ratio') return `${n}x`;
+  if (kind === 'checklist') return `${n} bước`;
   return unit ? `${n} ${unit}` : n;
 }
 
