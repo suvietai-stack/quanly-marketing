@@ -29,6 +29,14 @@ async function brand() {
 /** Dựng nội dung + link, đồng thời kiểm lại người nhận còn đúng. null = không còn hợp lệ. */
 async function build(db: any, n: any, b: string) {
   const kind = n.kind as PushKind;
+  if (kind === "biz_k3_remind") {
+    // Nhắc 3K: chỉ còn hợp lệ trong ngày đã gửi; nội dung và link do k3d_reminder_tick soạn sẵn.
+    const sent = new Date(n.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+    if (sent !== today) return null;
+    const url = typeof n.payload?.url === "string" && n.payload.url.startsWith("/") ? n.payload.url : "/k3-center";
+    return { title: n.payload?.title || b, body: n.payload?.message || "Nhắc việc 3K", url };
+  }
   if (kind.startsWith("signal_")) {
     const { data: s } = await db.from("opportunity_signals").select("customer_name,products,assigned_to,cancelled_at").eq("id", n.signal_id).maybeSingle();
     if (!s) return null;

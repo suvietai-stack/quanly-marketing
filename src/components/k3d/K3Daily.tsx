@@ -12,7 +12,8 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
 import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem } from '@/lib/k3d/api';
-import { CLOSE_STATUS, KINDS, KIND_ORDER, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeTiming, dayLabel, hasUnit, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
+import { CLOSE_STATE, ITEM_STATUS, KINDS, KIND_ORDER, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
+import { MyMonth } from './K3Month';
 import { K3Guide, useGuideOnce } from './K3Guide';
 import { SHEET } from './sheet';
 
@@ -55,7 +56,7 @@ export function K3Daily() {
           </button>
         )}
         {editable && date === today && day.items.length > 0 && !day.items.some((i) => i.priority === 'focus') && (
-          <p className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200"><Star className="h-4 w-4" />Chưa chọn việc ⭐ Trọng tâm cho hôm nay — bấm vào việc quan trọng nhất để đổi.</p>
+          <p className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200"><Star className="h-4 w-4" />Chưa có việc ⭐ Trọng tâm — chọn 1–3 việc quan trọng nhất hôm nay.</p>
         )}
         <ItemList items={day.items} onPick={(i) => (editable ? (i.work_date > today ? setForm(i) : setUpd(i)) : undefined)} />
         {!day.items.length && <div className="rounded-2xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
@@ -71,6 +72,7 @@ export function K3Daily() {
           </>}
         </div>
       </>}
+      {day && date === today && <MyMonth />}
       {form && <ItemForm item={form === 'new' ? null : form} date={date} onClose={() => setForm(null)} onSaved={refresh} />}
       {upd && <UpdateSheet item={upd} onClose={() => setUpd(null)} onEdit={() => { setForm(upd); setUpd(null); }} onSaved={refresh} />}
       {closing && day && <CloseSheet day={day} onClose={() => setClosing(false)} onSaved={refresh} />}
@@ -91,13 +93,14 @@ export function DateNav({ date, today, min, max, onChange }: { date: string; tod
 }
 
 const TONE = { none: 'text-muted-foreground', on_time: 'text-emerald-700 dark:text-emerald-400', late: 'text-amber-700 dark:text-amber-400' };
-const PLAN_TONE = { pending: TONE.none, planned: TONE.on_time, missed: 'text-red-600 dark:text-red-400' };
+const PLAN_TONE = { off: TONE.none, pending: TONE.none, planned: TONE.on_time, missed: 'text-red-600 dark:text-red-400' };
+const CLOSE_TONE = { off: TONE.none, pending: TONE.none, on_time: TONE.on_time, late: TONE.late, missing: 'text-red-600 dark:text-red-400' };
 
 export function DayStatus({ day }: { day: K3dDay }) {
-  const plan = planState(day.first_planned_at, day.plan_due);
-  const close = closeTiming(day.closed_at, day.close_due);
+  const plan = planState(day.first_planned_at, day.plan_due, day.obligated);
+  const close = closeState(day.closed_at, day.close_due, day.obligated);
   const done = day.items.filter((i) => i.pct >= 100).length;
-  const avg = day.items.length ? Math.round(day.items.reduce((s, i) => s + i.pct, 0) / day.items.length) : 0;
+  const avg = day.items.length ? Math.round(day.items.reduce((s, i) => s + Math.min(i.pct, 100), 0) / day.items.length) : 0;
   return (
     <div className="rounded-2xl border bg-card p-3">
       <div className="flex items-end justify-between gap-3">
@@ -105,11 +108,12 @@ export function DayStatus({ day }: { day: K3dDay }) {
         <p className="text-sm font-semibold tabular-nums">{avg}%</p>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', avg >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${avg}%` }} /></div>
+      {!day.obligated && <p className="mt-3 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">Ngày nghỉ theo lịch phòng — không bắt buộc lập 3K.</p>}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <p className={cn('flex items-center gap-1.5', PLAN_TONE[plan])}><Clock className="h-3.5 w-3.5 shrink-0" />
-          {plan === 'pending' ? `Lập trước ${vnTime(day.plan_due)}` : plan === 'planned' ? `${PLAN_STATE.planned} · ${vnTime(day.first_planned_at!)}` : PLAN_STATE.missed}</p>
-        <p className={cn('flex items-center gap-1.5', TONE[close])}><Lock className="h-3.5 w-3.5 shrink-0" />
-          {close === 'none' ? 'Tổng kết trước 24:00' : `${CLOSE_STATUS[close]} · ${vnTime(day.closed_at!)}`}</p>
+          {plan === 'pending' ? `Lập trước ${vnTime(day.plan_due)}` : plan === 'planned' ? `${PLAN_STATE.planned} · ${vnTime(day.first_planned_at!)}` : PLAN_STATE[plan]}</p>
+        <p className={cn('flex items-center gap-1.5', CLOSE_TONE[close])}><Lock className="h-3.5 w-3.5 shrink-0" />
+          {close === 'pending' ? `Tổng kết trước ${day.config.close_by === '24:00' ? '24h' : day.config.close_by}` : day.closed_at ? `${CLOSE_STATE[close]} · ${vnTime(day.closed_at)}` : CLOSE_STATE[close]}</p>
       </div>
       {day.note && <p className="mt-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs"><b>Tổng kết:</b> {day.note}</p>}
     </div>
@@ -122,6 +126,7 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
       {sortItems(items).map((i) => {
         const p = PRIORITIES[i.priority];
         const done = i.pct >= 100;
+        const st = ITEM_STATUS[itemStatus(i)];
         return (
           <button key={i.id} type="button" onClick={() => onPick?.(i)} disabled={!onPick}
             className={cn('w-full rounded-2xl border bg-card p-3 text-left transition-colors enabled:hover:border-primary/50 disabled:cursor-default',
@@ -132,16 +137,19 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
                 <p className={cn('font-medium leading-snug', done && 'text-muted-foreground line-through decoration-1')}>{i.title}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.short}</span>
+                  <span className={cn('text-[11px] font-medium', st.cls)}>{st.label}</span>
                   {i.late_added && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">Phát sinh</span>}
                   {i.carried_from && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Từ hôm trước</span>}
                   {i.carried_to && <span className="rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">Đã chuyển sang ngày sau</span>}
                 </div>
                 {i.note && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{i.note}</p>}
+                {(i.vn || i.gb) && <div className="mt-1.5 space-y-0.5 rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+                  {i.vn && <p><b>VN:</b> {i.vn}</p>}{i.gb && <p><b>GB:</b> {i.gb}</p>}</div>}
               </div>
               <div className="w-20 shrink-0 text-right">
-                <p className="text-xs font-semibold tabular-nums">{i.kind === 'done' ? (done ? 'Xong' : 'Chưa') : `${Math.round(i.pct)}%`}</p>
+                <p className={cn('text-xs font-semibold tabular-nums', i.pct > 100 && 'text-violet-600')}>{i.kind === 'done' ? (done ? 'Xong' : 'Chưa') : `${Math.round(i.pct)}%`}</p>
                 {i.kind !== 'done' && <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">{resultText(i)}</p>}
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', done ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${i.pct}%` }} /></div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', done ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${Math.min(i.pct, 100)}%` }} /></div>
               </div>
             </div>
           </button>
@@ -190,10 +198,11 @@ function ItemForm({ item, date, onClose, onSaved }: { item: K3dItem | null; date
         <DialogHeader><DialogTitle>{item ? 'Sửa việc' : 'Thêm việc'}</DialogTitle><DialogDescription>Làm gì · đo bằng gì · ưu tiên mức nào</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) m.mutate(); }}>
           <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
-            <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi điện chăm sóc khách cũ" className="h-11" /></div>
+            <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi 30 khách cũ khu vực Hà Nội" className="h-11" />
+            <p className="text-[11px] text-muted-foreground">Ghi rõ làm gì, bao nhiêu: ✗ “Gọi data” → ✓ “Gọi 30 data mới”.</p></div>
           <div className="space-y-1.5"><Label>Ưu tiên</Label>
             <Chips label="Ưu tiên" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((k) => ({ key: k, label: PRIORITIES[k].short, cls: PRIORITIES[k].chip + ' font-semibold' }))} />
-            {priority === 'focus' && <p className="text-xs text-muted-foreground">Mỗi ngày chỉ 1 việc Trọng tâm — việc Trọng tâm cũ (nếu có) sẽ chuyển về Cao.</p>}
+            {priority === 'focus' && <p className="text-xs text-muted-foreground">Mũi khoan của ngày — tối đa 3 việc Trọng tâm.</p>}
           </div>
           <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
             <div role="radiogroup" aria-label="Đo lường" className="grid grid-cols-2 gap-1.5">
@@ -296,19 +305,36 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
 
 function CloseSheet({ day, onClose, onSaved }: { day: K3dDay; onClose: () => void; onSaved: () => void }) {
   const [note, setNote] = useState(day.note ?? '');
-  const m = useMutation({ mutationFn: () => closeDay(day.date, note), onSuccess: () => { toast.success('Đã chốt sổ'); onSaved(); onClose(); }, onError: (e) => toast.error(k3dErr(e)) });
-  const done = day.items.filter((i) => i.pct >= 100).length;
+  const short = sortItems(day.items.filter((i) => i.pct < 100));
+  const [vngb, setVngb] = useState<Record<string, { vn: string; gb: string }>>(() => Object.fromEntries(short.map((i) => [i.id, { vn: i.vn ?? '', gb: i.gb ?? '' }])));
+  const m = useMutation({
+    mutationFn: () => closeDay(day.date, note, short.map((i) => ({ id: i.id, ...vngb[i.id] }))),
+    onSuccess: () => { toast.success('Đã chốt sổ'); onSaved(); onClose(); }, onError: (e) => toast.error(k3dErr(e)),
+  });
+  const done = day.items.length - short.length;
   const late = Date.now() > Date.parse(day.close_due);
+  const ready = short.every((i) => vngb[i.id]?.vn.trim() && vngb[i.id]?.gb.trim());
+  const set = (id: string, k: 'vn' | 'gb', v: string) => setVngb((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
         <DialogHeader><DialogTitle>Tổng kết & chốt sổ</DialogTitle>
-          <DialogDescription>{dayLabel(day.date, day.today)} · {done}/{day.items.length} việc xong. Kiểm tra lại kết quả từng việc trước khi chốt.</DialogDescription></DialogHeader>
-        {late && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">Đã qua 24h — ngày này sẽ ghi nhận <b>Tổng kết muộn</b>.</p>}
+          <DialogDescription>{dayLabel(day.date, day.today)} · {done}/{day.items.length} việc đạt. Kiểm tra lại kết quả từng việc trước khi chốt.</DialogDescription></DialogHeader>
+        {late && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">Đã qua hạn chốt — ngày này sẽ ghi nhận <b>Tổng kết muộn</b>.</p>}
+        {short.length > 0 && <div className="space-y-3">
+          <p className="text-sm font-semibold">Việc chưa đạt — ghi VNGB <span className="font-normal text-muted-foreground">(bắt buộc)</span></p>
+          {short.map((i) => (
+            <div key={i.id} className="space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-medium">{i.title} <span className="text-xs font-normal text-muted-foreground">· {Math.round(i.pct)}%</span></p>
+              <Textarea rows={2} maxLength={1000} value={vngb[i.id]?.vn ?? ''} onChange={(e) => set(i.id, 'vn', e.target.value)} placeholder="Vấn đề – Nguyên nhân: vì sao chưa đạt?" aria-label={`Vấn đề nguyên nhân: ${i.title}`} />
+              <Textarea rows={2} maxLength={1000} value={vngb[i.id]?.gb ?? ''} onChange={(e) => set(i.id, 'gb', e.target.value)} placeholder="Giải pháp: sẽ làm gì để đạt?" aria-label={`Giải pháp: ${i.title}`} />
+            </div>
+          ))}
+        </div>}
         <div className="space-y-1.5"><Label htmlFor="k3d-sum">Tổng kết ngày</Label>
-          <Textarea id="k3d-sum" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Hôm nay làm được gì, vướng gì, mai làm gì (không bắt buộc)" /></div>
-        <p className="text-xs text-muted-foreground">Sau khi chốt sổ không sửa được nữa. Có thể mở lại trước 24h nếu cần.</p>
-        <DialogFooter><Button className="h-11 w-full sm:w-auto" disabled={m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Đang chốt…' : 'Chốt sổ'}</Button></DialogFooter>
+          <Textarea id="k3d-sum" rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nhận xét chung (không bắt buộc)" /></div>
+        <p className="text-xs text-muted-foreground">Sau khi chốt sổ không sửa được nữa. Có thể mở lại trước hạn chốt nếu cần.</p>
+        <DialogFooter><Button className="h-11 w-full sm:w-auto" disabled={!ready || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Đang chốt…' : ready ? 'Chốt sổ' : 'Ghi đủ VNGB để chốt'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
