@@ -88,9 +88,9 @@ BEGIN
     ELSIF k = 'checklist' THEN
       st := 0;
       SELECT jsonb_agg(jsonb_build_object('t', s.t, 'd', coalesce((SELECT (o->>'d')::boolean FROM jsonb_array_elements(coalesce(prev_steps,'[]')) o
-          WHERE o->>'t' = s.t LIMIT 1), false)) ORDER BY s.n)
-        INTO stp FROM (SELECT left(btrim(x),200) t, n FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(kr->'steps')='array' THEN kr->'steps' ELSE '[]' END)
-          WITH ORDINALITY AS e(x,n) WHERE btrim(x) <> '') s;
+          WHERE o->>'t' = s.t LIMIT 1), false)) ORDER BY s.ord)
+        INTO stp FROM (SELECT left(btrim(x),200) t, ord FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(kr->'steps')='array' THEN kr->'steps' ELSE '[]' END)
+          WITH ORDINALITY AS e(x,ord) WHERE btrim(x) <> '') s;
       IF stp IS NULL OR jsonb_array_length(stp) NOT BETWEEN 1 AND 20 THEN RAISE EXCEPTION 'KF % (checklist) cần 1–20 bước.', n USING ERRCODE='22023'; END IF;
       tg := jsonb_array_length(stp);
     ELSIF k IN ('percent','decrease') THEN st := coalesce((kr->>'start')::numeric, 0); tg := (kr->>'target')::numeric;
@@ -158,8 +158,8 @@ BEGIN
   PERFORM private.okr_lock_open_month(uid, m);
   IF jsonb_typeof(_done) <> 'array' OR jsonb_array_length(_done) <> jsonb_array_length(k.steps) THEN
     RAISE EXCEPTION 'Danh sách bước đã thay đổi, tải lại trang.' USING ERRCODE='22023'; END IF;
-  SELECT jsonb_agg(jsonb_build_object('t', s.v->>'t', 'd', coalesce((_done->>(s.n::int - 1))::boolean, false)) ORDER BY s.n)
-    INTO stp FROM jsonb_array_elements(k.steps) WITH ORDINALITY AS s(v,n);
+  SELECT jsonb_agg(jsonb_build_object('t', s.v->>'t', 'd', coalesce((_done->>(s.ord::int - 1))::boolean, false)) ORDER BY s.ord)
+    INTO stp FROM jsonb_array_elements(k.steps) WITH ORDINALITY AS s(v,ord);
   UPDATE public.okr_key_results SET steps=stp, current=(SELECT count(*) FROM jsonb_array_elements(stp) e WHERE (e->>'d')::boolean), updated_at=now() WHERE id=k.id;
 END $$;
 
@@ -269,6 +269,7 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.okr_kr_check(uuid,jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.okr_kr_check(uuid,jsonb) TO authenticated;
+
 DO $$ DECLARE oid uuid; kb uuid; kc uuid; km uuid; a uuid; r jsonb; u uuid := '3ecff748-acaf-454f-b29c-5bf3ab1d8469';
 BEGIN
  PERFORM set_config('request.jwt.claims', json_build_object('sub',u,'role','authenticated')::text, true);
