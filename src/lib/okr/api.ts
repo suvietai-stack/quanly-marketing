@@ -7,11 +7,11 @@ const db = supabase as any;
 export const okrErr = (e: unknown) => (e as { message?: string })?.message || 'Có lỗi xảy ra, vui lòng thử lại.';
 
 export interface OkrKeyResult {
-  id: string; objective_id: string; title: string; kind: OkrKrKind; start_value: number; target: number; unit: string;
+  id: string; objective_id: string; title: string; kind: OkrKrKind; is_focus: boolean; start_value: number; target: number; unit: string;
   current: number; confidence: OkrConfidence | null; final_pct: number | null; sort: number;
 }
 export interface OkrObjective {
-  id: string; user_id: string; month: string; title: string; description: string | null; sort: number;
+  id: string; user_id: string; month: string; title: string; description: string | null; is_focus: boolean; sort: number;
   key_results: OkrKeyResult[];
 }
 export interface OkrCheckin {
@@ -28,7 +28,7 @@ const num = (v: unknown) => Number(v ?? 0);
 
 /** Reads one month; `userId` limits to one person, otherwise every row the actor may see (team view). */
 export async function readOkrMonth(month: string, userId: string | null): Promise<OkrMonthData> {
-  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,sort,key_results:okr_key_results(id,objective_id,title,kind,start_value,target,unit,current,confidence,final_pct,sort)')
+  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,is_focus,sort,key_results:okr_key_results(id,objective_id,title,kind,is_focus,start_value,target,unit,current,confidence,final_pct,sort)')
     .eq('month', month).order('sort');
   let mq = db.from('okr_months').select('*').eq('month', month);
   if (userId) { oq = oq.eq('user_id', userId); mq = mq.eq('user_id', userId); }
@@ -36,9 +36,9 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
   if (o.error) throw o.error;
   if (m.error) throw m.error;
   const objectives: OkrObjective[] = (o.data ?? []).map((x: any) => ({
-    ...x,
-    key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => a.sort - b.sort)
-      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', start_value: num(k.start_value), target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
+    ...x, is_focus: !!x.is_focus,
+    key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => Number(!!b.is_focus) - Number(!!a.is_focus) || a.sort - b.sort)
+      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', is_focus: !!k.is_focus, start_value: num(k.start_value), target: num(k.target), current: num(k.current), final_pct: k.final_pct == null ? null : num(k.final_pct) })),
   }));
   const krIds = objectives.flatMap((x) => x.key_results.map((k) => k.id));
   let checkins: OkrCheckin[] = [];
@@ -47,6 +47,7 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
     if (c.error) throw c.error;
     checkins = (c.data ?? []).map((x: any) => ({ ...x, value: num(x.value) }));
   }
+  objectives.sort((a, b) => Number(b.is_focus) - Number(a.is_focus) || a.sort - b.sort);
   return { objectives, checkins, months: m.data ?? [] };
 }
 
@@ -62,8 +63,10 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
 };
 
 export const saveObjective = (p: { id: string | null; month: string; title: string; description: string;
-  krs: { id?: string; title: string; kind: OkrKrKind; start: number; target: number; unit: string }[] }) =>
+  krs: { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: number; target: number; unit: string }[] }) =>
   rpc('okr_objective_save', { _id: p.id, _month: p.month, _title: p.title, _description: p.description, _krs: p.krs });
+
+export const setObjectiveFocus = (id: string, focus: boolean) => rpc('okr_objective_set_focus', { _id: id, _focus: focus });
 
 export const deleteObjective = (id: string) => rpc('okr_objective_delete', { _id: id });
 

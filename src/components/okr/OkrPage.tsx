@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, CalendarCheck, Lock, CheckCircle2, AlertCircle, Clock, Circle, Target, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Star, Plus, Pencil, Trash2, CalendarCheck, Lock, CheckCircle2, AlertCircle, Clock, Circle, Target, X } from 'lucide-react';
 import { PageHeader } from '@/components/AppShell';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +18,7 @@ import {
   weekLabel, weekStart, weekState, weeksOfMonth, weekDeadline, type CheckinState, type OkrConfidence, type OkrKrKind,
 } from '@/lib/okr/logic';
 import {
-  closeMonth, deleteObjective, okrErr, okrKeys, readOkrMonth, reviewMonth, saveCheckin, saveObjective,
+  closeMonth, deleteObjective, setObjectiveFocus, okrErr, okrKeys, readOkrMonth, reviewMonth, saveCheckin, saveObjective,
   type OkrCheckin, type OkrKeyResult, type OkrMonth, type OkrMonthData, type OkrObjective,
 } from '@/lib/okr/api';
 
@@ -116,6 +116,7 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
   const [checkin, setCheckin] = useState(false);
   const [closing, setClosing] = useState(false);
   const [deleting, setDeleting] = useState<OkrObjective | null>(null);
+  const focus = useMutation({ mutationFn: (o: OkrObjective) => setObjectiveFocus(o.id, !o.is_focus), onSuccess: refresh, onError: (e) => toast.error(okrErr(e)) });
   const del = useMutation({ mutationFn: deleteObjective, onSuccess: () => { toast.success('Đã xoá mục tiêu'); refresh(); }, onError: (e) => toast.error(okrErr(e)) });
 
   if (q.isPending) return <p className="text-sm text-muted-foreground" aria-busy="true">Đang tải OKR…</p>;
@@ -160,6 +161,9 @@ function MyOkr({ month, actor }: { month: string; actor: string | undefined }) {
       ) : objectives.map((o) => (
         <ObjectiveCard key={o.id} o={o} checkins={checkins} elapsed={elapsed}
           actions={open && <div className="-mr-2 -mt-1 flex">
+            <Button variant="ghost" size="icon" className="h-9 w-9" aria-pressed={o.is_focus} disabled={focus.isPending}
+              aria-label={o.is_focus ? 'Bỏ đánh dấu mục tiêu trọng tâm' : 'Đánh dấu mục tiêu trọng tâm'} title="Mục tiêu trọng tâm"
+              onClick={() => focus.mutate(o)}><Star className={`h-4 w-4 ${o.is_focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} /></Button>
             <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Sửa mục tiêu" onClick={() => setEditing(o)}><Pencil className="h-4 w-4" /></Button>
             <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Xoá mục tiêu" disabled={del.isPending} onClick={() => setDeleting(o)}><Trash2 className="h-4 w-4" /></Button>
           </div>} />
@@ -223,10 +227,11 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
   const rows = checkins.filter((c) => krIds.has(c.kr_id));
   const pct = objPct(o);
   return (
-    <section className="rounded-3xl border bg-card p-4 sm:p-5">
+    <section className={`rounded-3xl border bg-card p-4 sm:p-5 ${o.is_focus ? "border-amber-400/60 ring-1 ring-amber-400/30" : ""}`}>
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary sm:h-11 sm:w-11 sm:text-sm">{Math.round(pct)}%</div>
         <div className="min-w-0 flex-1">
+          {o.is_focus && <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />Mục tiêu trọng tâm</span>}
           <h3 className="font-semibold leading-snug">{o.title}</h3>
           {o.description && <p className="mt-0.5 text-sm text-muted-foreground">{o.description}</p>}
         </div>
@@ -236,9 +241,9 @@ function ObjectiveCard({ o, checkins, elapsed, actions }: { o: OkrObjective; che
         {o.key_results.map((k) => {
           const p = krPct(k);
           return (
-            <li key={k.id} className="space-y-1.5">
+            <li key={k.id} className={`space-y-1.5 ${k.is_focus ? "-mx-2 rounded-2xl bg-amber-400/5 p-2" : ""}`}>
               <div className="flex items-start justify-between gap-2">
-                <span className="text-sm font-medium leading-snug">{k.title}</span>
+                <span className="text-sm font-medium leading-snug">{k.is_focus && <span className="mr-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-400/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-amber-700 dark:text-amber-300"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />Trọng tâm</span>}{k.title}</span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">{p}%</span>
               </div>
               <ProgressBar pct={p} elapsed={elapsed} />
@@ -289,8 +294,8 @@ function CheckinHistory({ krs, rows }: { krs: OkrKeyResult[]; rows: OkrCheckin[]
   );
 }
 
-type KrDraft = { id?: string; title: string; kind: OkrKrKind; start: string; target: string; unit: string };
-const emptyKr = (): KrDraft => ({ title: '', kind: 'increase', start: '', target: '', unit: '' });
+type KrDraft = { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: string; target: string; unit: string };
+const emptyKr = (): KrDraft => ({ title: '', kind: 'increase', focus: false, start: '', target: '', unit: '' });
 const MAX_KRS = 10;
 function krDraftError(k: KrDraft): string | null {
   if (!k.title.trim()) return 'Nhập tên KR';
@@ -305,11 +310,11 @@ function krDraftError(k: KrDraft): string | null {
 function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string; objective: OkrObjective | null; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(objective?.title ?? '');
   const [description, setDescription] = useState(objective?.description ?? '');
-  const [krs, setKrs] = useState<KrDraft[]>(objective?.key_results.map((k) => ({ id: k.id, title: k.title, kind: k.kind, start: String(k.start_value), target: k.kind === 'done' ? '1' : String(k.target), unit: k.unit })) ?? [emptyKr()]);
+  const [krs, setKrs] = useState<KrDraft[]>(objective?.key_results.map((k) => ({ id: k.id, title: k.title, kind: k.kind, focus: k.is_focus, start: String(k.start_value), target: k.kind === 'done' ? '1' : String(k.target), unit: k.unit })) ?? [emptyKr()]);
   const valid = title.trim() && krs.length > 0 && krs.every((k) => !krDraftError(k));
   const save = useMutation({
     mutationFn: () => saveObjective({ id: objective?.id ?? null, month, title: title.trim(), description: description.trim(),
-      krs: krs.map((k) => ({ id: k.id, title: k.title.trim(), kind: k.kind, start: KR_KINDS[k.kind].needsStart ? Number(k.start) : 0, target: k.kind === 'done' ? 1 : Number(k.target), unit: k.kind === 'increase' ? k.unit.trim() : '' })) }),
+      krs: krs.map((k) => ({ id: k.id, title: k.title.trim(), kind: k.kind, focus: k.focus, start: KR_KINDS[k.kind].needsStart ? Number(k.start) : 0, target: k.kind === 'done' ? 1 : Number(k.target), unit: k.kind === 'increase' ? k.unit.trim() : '' })) }),
     onSuccess: () => { toast.success(objective ? 'Đã lưu mục tiêu' : 'Đã thêm mục tiêu'); onSaved(); onClose(); },
     onError: (e) => toast.error(okrErr(e)),
   });
@@ -336,6 +341,8 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
                   <div className="flex items-center gap-2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
                     <Input aria-label={`Tên KR ${i + 1}`} value={k.title} maxLength={300} placeholder={meta.example.replace(/^VD: /, 'VD: ')} onChange={(e) => setKr(i, { title: e.target.value })} />
+                    <Button variant="ghost" size="icon" className="shrink-0" aria-pressed={k.focus} aria-label={k.focus ? `Bỏ đánh dấu trọng tâm KR ${i + 1}` : `Đánh dấu KR ${i + 1} là trọng tâm`}
+                      title="KR trọng tâm" onClick={() => setKr(i, { focus: !k.focus })}><Star className={`h-4 w-4 ${k.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} /></Button>
                     <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Bỏ KR ${i + 1}`} disabled={krs.length === 1} onClick={() => setKrs((xs) => xs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
                   </div>
                   <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Kiểu đo KR ${i + 1}`}>
@@ -353,7 +360,7 @@ function ObjectiveDialog({ month, objective, onClose, onSaved }: { month: string
                       {k.kind === 'increase' && <Input aria-label={`Đơn vị KR ${i + 1}`} value={k.unit} maxLength={40} placeholder="Đơn vị (lead, bài…)" onChange={(e) => setKr(i, { unit: e.target.value })} />}
                     </div>
                   )}
-                  <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}</p>
+                  <p className={`text-xs ${err ? 'text-destructive' : 'text-muted-foreground'}`}>{err ?? `${meta.hint}. ${meta.example}`}{!err && ' · Bấm ⭐ để đánh dấu KR trọng tâm.'}</p>
                 </div>
               );
             })}
