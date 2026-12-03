@@ -134,7 +134,7 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
               </div>
               <div className="w-20 shrink-0 text-right">
                 <p className="text-xs font-semibold tabular-nums">{i.kind === 'done' ? (done ? 'Xong' : 'Chưa') : `${Math.round(i.pct)}%`}</p>
-                {i.kind !== 'done' && <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">{fmtKrValue(i.kind, i.current, i.unit ?? '')}/{fmtKrValue(i.kind, i.target, '')}</p>}
+                {i.kind !== 'done' && <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">{fmtKrValue(i.kind, i.current, '')}/{fmtKrValue(i.kind, i.target, i.unit ?? '')}</p>}
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', done ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${i.pct}%` }} /></div>
               </div>
             </div>

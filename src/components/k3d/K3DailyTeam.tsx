@@ -50,7 +50,7 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
       <div className="flex gap-2">
         <select aria-label="Phạm vi" value={unit} onChange={(e) => onUnitChange(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl border bg-background px-3 text-sm">
           {canCompany && <option value="org-company">Toàn công ty</option>}
-          {units.map((u) => <option key={u.id} value={u.id}>{u.block_name} · {u.name}</option>)}
+          {units.map((u) => <option key={u.id} value={u.id}>{u.block_name === u.name ? u.name : `${u.block_name} · ${u.name}`}</option>)}
         </select>
         <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" aria-label="Làm mới" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={cn('h-4 w-4', q.isFetching && 'animate-spin')} /></Button>
       </div>
@@ -59,7 +59,7 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
           <div key={l as string} className="rounded-xl border bg-card px-1 py-2"><p className={cn('text-xl font-bold tabular-nums', c as string)}>{v}</p><p className="text-[11px] text-muted-foreground">{l}</p></div>
         ))}
       </div>}
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      <div className="flex flex-wrap gap-1.5">
         {(Object.keys(FILTERS) as Filter[]).map((f) => (
           <button key={f} type="button" onClick={() => setFilter(f)} className={cn('shrink-0 rounded-full border px-3 py-1.5 text-xs', filter === f ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground')}>{FILTERS[f]}</button>
         ))}
