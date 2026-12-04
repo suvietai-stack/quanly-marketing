@@ -57,9 +57,8 @@ function ConfigForm({ row, units, onDone }: { row: K3dConfigRow; units: { id: st
   const qc = useQueryClient();
   const [r, setR] = useState<K3dConfigRow>({ ...row, remind_close: [...row.remind_close] });
   const set = <K extends keyof K3dConfigRow>(k: K, v: K3dConfigRow[K]) => setR((x) => ({ ...x, [k]: v }));
-  const fullDay = r.close_by === '24:00';
-  const refresh = () => { void qc.invalidateQueries({ queryKey: k3dKeys.config(uid) }); void qc.invalidateQueries({ queryKey: ['k3d-day'] }); void qc.invalidateQueries({ queryKey: ['k3d-team'] }); void qc.invalidateQueries({ queryKey: ['k3d-month'] }); };
-  const save = useMutation({ mutationFn: () => saveConfig(r), onSuccess: () => { toast.success('Đã lưu giờ 3K'); refresh(); onDone(); }, onError: (e) => toast.error(k3dErr(e)) });
+    const refresh = () => { void qc.invalidateQueries({ queryKey: k3dKeys.config(uid) }); void qc.invalidateQueries({ queryKey: ['k3d-day'] }); void qc.invalidateQueries({ queryKey: ['k3d-team'] }); void qc.invalidateQueries({ queryKey: ['k3d-month'] }); };
+  const save = useMutation({ mutationFn: () => saveConfig({ ...r, close_by: '24:00' }), onSuccess: () => { toast.success('Đã lưu giờ 3K'); refresh(); onDone(); }, onError: (e) => toast.error(k3dErr(e)) });
   const del = useMutation({ mutationFn: () => deleteConfig(r.unit_id), onSuccess: () => { toast.success('Đã bỏ cài riêng — phòng sẽ theo cấp trên'); refresh(); onDone(); }, onError: (e) => toast.error(k3dErr(e)) });
   const isNew = !row.unit_id;
   return (
@@ -71,9 +70,8 @@ function ConfigForm({ row, units, onDone }: { row: K3dConfigRow; units: { id: st
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1.5"><Label htmlFor="cfg-plan">Hạn lập kế hoạch</Label><Input id="cfg-plan" type="time" value={r.plan_by} onChange={(e) => set('plan_by', e.target.value)} className="h-11" /></div>
-        <div className="space-y-1.5"><Label htmlFor="cfg-close">Hạn chốt sổ</Label>
-          <Input id="cfg-close" type="time" disabled={fullDay} value={fullDay ? '23:59' : r.close_by} onChange={(e) => set('close_by', e.target.value)} className="h-11" />
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={fullDay} onChange={(e) => set('close_by', e.target.checked ? '24:00' : '18:00')} />Hết ngày (24h)</label>
+        <div className="space-y-1.5"><Label>Chốt sổ cuối ngày</Label>
+          <p className="rounded-lg border bg-muted/40 p-3 text-sm">Hệ thống tự chốt lúc 24h Việt Nam. Nhân viên không cần thao tác. Cập nhật muộn phải được Lead duyệt.</p>
         </div>
       </div>
       <div className="space-y-1.5"><Label>Ngày làm việc</Label>
@@ -87,10 +85,10 @@ function ConfigForm({ row, units, onDone }: { row: K3dConfigRow; units: { id: st
         <div className="space-y-1.5"><Label htmlFor="cfg-rp">Nhắc lập lúc</Label><Input id="cfg-rp" type="time" value={r.remind_plan ?? ''} onChange={(e) => set('remind_plan', e.target.value || null)} className="h-11" /></div>
         <div className="space-y-1.5"><Label htmlFor="cfg-start">Áp dụng từ ngày</Label><Input id="cfg-start" type="date" value={r.start_from} onChange={(e) => set('start_from', e.target.value)} className="h-11" /></div>
       </div>
-      <div className="space-y-1.5"><Label>Nhắc tổng kết lúc (tối đa 3 lần)</Label>
+      <div className="space-y-1.5"><Label>Nhắc cập nhật việc còn thiếu (tối đa 3 lần)</Label>
         {r.remind_close.map((t, i) => (
           <div key={i} className="flex gap-1.5">
-            <Input type="time" value={t} onChange={(e) => set('remind_close', r.remind_close.map((x, j) => (j === i ? e.target.value : x)))} className="h-10" aria-label={`Nhắc tổng kết lần ${i + 1}`} />
+            <Input type="time" value={t} onChange={(e) => set('remind_close', r.remind_close.map((x, j) => (j === i ? e.target.value : x)))} className="h-10" aria-label={`Nhắc cập nhật lần ${i + 1}`} />
             <Button type="button" variant="ghost" size="icon" className="h-10 w-10 shrink-0" aria-label="Bỏ" onClick={() => set('remind_close', r.remind_close.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
           </div>
         ))}
