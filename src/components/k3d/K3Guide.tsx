@@ -24,7 +24,7 @@ const STEPS = [
   ['Trước 8h30', 'Lập kế hoạch: liệt kê các việc (KF) hôm nay, mỗi việc có KPI. Chọn 1–3 việc ⭐ Trọng tâm (mũi khoan). Bắt buộc.'],
   ['Trong ngày', 'Có việc mới thì thêm — hệ thống tự gắn nhãn Phát sinh.'],
   ['Cuối ngày', 'Bấm từng việc, nhập kết quả thực tế (con số thật, không ước lượng). Hệ thống tự tính % — vượt chỉ tiêu được ghi nhận.'],
-  ['Trước 24h', 'Tổng kết & chốt sổ. Việc chưa đạt phải ghi VNGB: Vấn đề – Nguyên nhân và Giải pháp. Việc chưa xong có thể chuyển sang hôm sau.'],
+  ['Trước 24h', 'Cập nhật kết quả từng việc. Hệ thống tự chốt đúng 24h và lấy kết quả mới nhất. Việc chưa cập nhật ghi nhận 0/chưa cập nhật tùy cách đo.'],
 ];
 const NAMING = [
   ['Gọi data', 'Gọi 30 data mới'],
@@ -37,9 +37,9 @@ const TERMS = [
   ['Đã lập kế hoạch', 'Có ít nhất 1 việc lập trước 8h30.'],
   ['Không lập kế hoạch', 'Qua 8h30 vẫn chưa có việc nào.'],
   ['Phát sinh', 'Việc thêm sau 8h30.'],
-  ['Đã tổng kết', 'Chốt sổ trước hạn (mặc định 24h).'],
+  ['Đã tự chốt', 'Hệ thống lưu kết quả ngày lúc 24h. Không cần bấm chốt.'],
   ['Tổng kết muộn', 'Chốt sổ sau hạn.'],
-  ['Không tổng kết', 'Quá hạn mà không chốt sổ.'],
+  ['Chưa cập nhật', 'Việc chưa có kết quả tại thời điểm tự chốt được ghi nhận chưa cập nhật.'],
   ['Ngày nghỉ', 'Chủ nhật (hoặc theo lịch phòng) và ngày nghỉ phép đã duyệt — không tính.'],
   ['Điểm kỷ luật', 'Tỷ lệ ngày lập kế hoạch và tổng kết đúng hạn trong tháng.'],
 ];
