@@ -12,6 +12,7 @@ import { CLOSE_STATE, PLAN_STATE, STATE_TONE } from '@/lib/k3d/logic';
 import { DateNav, DayStatus, ItemList } from './K3Daily';
 import { K3MonthBoard } from './K3Month';
 import { K3ConfigSheet } from './K3Config';
+import { K3LateInbox } from './K3Late';
 import { SHEET } from './sheet';
 
 type Filter = 'all' | 'missed' | 'pending' | 'extra' | 'not_closed' | 'late_close';
@@ -40,6 +41,7 @@ export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
         {canCompany && <option value="org-company">Toàn công ty</option>}
         {units.map((u) => <option key={u.id} value={u.id}>{u.block_name === u.name ? u.name : `${u.block_name} · ${u.name}`}</option>)}
       </select>
+      <K3LateInbox managerView />
       {view === 'day' ? <DayView unit={unit} /> : <K3MonthBoard unit={unit} />}
       {config && <K3ConfigSheet onClose={() => setConfig(false)} />}
     </div>
