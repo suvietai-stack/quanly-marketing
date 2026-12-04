@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import type { OkrConfidence, OkrKrKind, OkrMonthStatus } from './logic';
+import { monthEnd, type KgStatus, type OkrConfidence, type OkrKrKind, type OkrMonthStatus } from './logic';
 
 // okr_* tables are not in the generated types yet; reads are RLS-scoped, writes go through okr_* RPCs.
 const db = supabase as any;
@@ -10,9 +10,15 @@ export interface OkrKeyResult {
   id: string; objective_id: string; title: string; kind: OkrKrKind; is_focus: boolean; start_value: number; target: number; unit: string;
   current: number; confidence: OkrConfidence | null; final_pct: number | null; sort: number;
   steps: { t: string; d: boolean }[] | null;
+  /** Hạn riêng của KF (không bắt buộc), nằm trong thời gian KG. */
+  due_date: string | null;
 }
 export interface OkrObjective {
   id: string; user_id: string; month: string; title: string; description: string | null; is_focus: boolean; sort: number;
+  /** Chu kỳ KG: dài bao lâu cũng được, có thể vắt qua nhiều tháng. */
+  start_date: string; end_date: string;
+  /** Chốt & xác nhận theo từng KG. */
+  status: KgStatus; lesson: string | null; closed_at: string | null; confirmed_at: string | null; review_note: string | null;
   key_results: OkrKeyResult[];
 }
 export interface OkrCheckin {
@@ -29,23 +35,21 @@ export interface OkrReview {
   done: string | null; blockers: string | null; next_steps: string | null; is_late: boolean; submitted_at: string;
   lead_note: string | null; lead_by: string | null; lead_at: string | null; discussed: boolean;
 }
-export interface OkrMonthData { objectives: OkrObjective[]; checkins: OkrCheckin[]; reviews: OkrReview[]; months: OkrMonth[] }
+export interface OkrMonthData { objectives: OkrObjective[]; checkins: OkrCheckin[]; reviews: OkrReview[] }
 
 const num = (v: unknown) => Number(v ?? 0);
 
-/** Reads one month; `userId` limits to one person, otherwise every row the actor may see (team view). */
+/** KG có chạy trong tháng (giao nhau với tháng); `userId` = của một người, bỏ trống = mọi KG người xem được (xem cả phòng). */
 export async function readOkrMonth(month: string, userId: string | null): Promise<OkrMonthData> {
-  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,is_focus,sort,key_results:okr_key_results(id,objective_id,title,kind,is_focus,start_value,target,unit,current,confidence,final_pct,sort,steps)')
-    .eq('month', month).order('sort');
-  let mq = db.from('okr_months').select('*').eq('month', month);
-  if (userId) { oq = oq.eq('user_id', userId); mq = mq.eq('user_id', userId); }
-  const [o, m] = await Promise.all([oq, mq]);
+  let oq = db.from('okr_objectives').select('id,user_id,month,title,description,is_focus,sort,start_date,end_date,status,lesson,closed_at,confirmed_at,review_note,key_results:okr_key_results(id,objective_id,title,kind,is_focus,start_value,target,unit,current,confidence,final_pct,sort,steps,due_date)')
+    .lte('start_date', monthEnd(month)).gte('end_date', month).order('start_date').order('sort');
+  if (userId) oq = oq.eq('user_id', userId);
+  const o = await oq;
   if (o.error) throw o.error;
-  if (m.error) throw m.error;
   const objectives: OkrObjective[] = (o.data ?? []).map((x: any) => ({
-    ...x, is_focus: !!x.is_focus,
+    ...x, is_focus: !!x.is_focus, status: x.status ?? 'open',
     key_results: [...(x.key_results ?? [])].sort((a: any, b: any) => Number(!!b.is_focus) - Number(!!a.is_focus) || a.sort - b.sort)
-      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', is_focus: !!k.is_focus, start_value: num(k.start_value), target: num(k.target), current: num(k.current), steps: Array.isArray(k.steps) ? k.steps : null, final_pct: k.final_pct == null ? null : num(k.final_pct) })),
+      .map((k: any) => ({ ...k, kind: k.kind ?? 'increase', is_focus: !!k.is_focus, start_value: num(k.start_value), target: num(k.target), current: num(k.current), steps: Array.isArray(k.steps) ? k.steps : null, due_date: k.due_date ?? null, final_pct: k.final_pct == null ? null : num(k.final_pct) })),
   }));
   const krIds = objectives.flatMap((x) => x.key_results.map((k) => k.id));
   let checkins: OkrCheckin[] = [];
@@ -60,8 +64,10 @@ export async function readOkrMonth(month: string, userId: string | null): Promis
     if (r.error) throw r.error;
     reviews = r.data ?? [];
   }
-  objectives.sort((a, b) => Number(b.is_focus) - Number(a.is_focus) || a.sort - b.sort);
-  return { objectives, checkins, reviews, months: m.data ?? [] };
+  // Đang chạy trước, rồi KG trọng tâm, rồi KG kết thúc sớm hơn.
+  objectives.sort((a, b) => Number(a.status !== 'open') - Number(b.status !== 'open') || Number(b.is_focus) - Number(a.is_focus)
+    || a.end_date.localeCompare(b.end_date) || a.sort - b.sort);
+  return { objectives, checkins, reviews };
 }
 
 export const okrKeys = {
@@ -75,9 +81,9 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
   return data;
 };
 
-export const saveObjective = (p: { id: string | null; month: string; title: string; description: string;
-  krs: { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: number; target: number; unit: string; steps?: string[] }[] }) =>
-  rpc('okr_objective_save', { _id: p.id, _month: p.month, _title: p.title, _description: p.description, _krs: p.krs });
+export const saveObjective = (p: { id: string | null; start: string; end: string; title: string; description: string;
+  krs: { id?: string; title: string; kind: OkrKrKind; focus: boolean; start: number; target: number; unit: string; steps?: string[]; due: string | null }[] }) =>
+  rpc('okr_kg_save', { _id: p.id, _start: p.start, _end: p.end, _title: p.title, _description: p.description, _krs: p.krs });
 
 export const setObjectiveFocus = (id: string, focus: boolean) => rpc('okr_objective_set_focus', { _id: id, _focus: focus });
 
@@ -86,10 +92,11 @@ export const deleteObjective = (id: string) => rpc('okr_objective_delete', { _id
 export const saveCheckin = (p: { krId: string; week: string; value: number; confidence: OkrConfidence; done: string; blockers: string; next: string }) =>
   rpc('okr_checkin_save', { _kr_id: p.krId, _week_start: p.week, _value: p.value, _confidence: p.confidence, _done: p.done, _blockers: p.blockers, _next: p.next }) as Promise<{ id: string; is_late: boolean }>;
 
-export const closeMonth = (month: string, lesson: string) => rpc('okr_month_close', { _month: month, _lesson: lesson });
+/** Chốt một KG (tự chấm % theo kiểu đo của từng KF, kèm bài học). */
+export const closeKg = (id: string, lesson: string) => rpc('okr_kg_close', { _id: id, _lesson: lesson });
 
-export const reviewMonth = (userId: string, month: string, approve: boolean, note: string) =>
-  rpc('okr_month_review', { _user: userId, _month: month, _approve: approve, _note: note });
+/** Quản lý xác nhận (khoá) hoặc trả lại một KG đã chốt. */
+export const reviewKg = (id: string, approve: boolean, note: string) => rpc('okr_kg_review', { _id: id, _approve: approve, _note: note });
 
 export const saveReview = (p: { objectiveId: string; week: string; confidence: OkrConfidence; done: string; blockers: string; next: string }) =>
   rpc('okr_review_save', { _objective_id: p.objectiveId, _week_start: p.week, _confidence: p.confidence, _done: p.done, _blockers: p.blockers, _next: p.next }) as Promise<{ id: string; is_late: boolean }>;

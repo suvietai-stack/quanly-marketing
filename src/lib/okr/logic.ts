@@ -125,3 +125,63 @@ export function weekState(week: string, krIds: string[], checkins: { kr_id: stri
   if (rows.length >= krIds.length) return rows.some((c) => c.is_late) ? 'late' : 'done';
   return isLate(week, at) ? 'missing' : 'upcoming';
 }
+
+// ===== KG theo chu kỳ (0499): mỗi KG có ngày bắt đầu/kết thúc riêng, KF có hạn riêng. =====
+export type KgStatus = OkrMonthStatus;
+export const KG_STATUS: Record<KgStatus, string> = { open: 'Đang chạy', closed: 'Đã chốt · chờ xác nhận', confirmed: 'Đã xác nhận' };
+
+/** "15/12" hoặc "15/12/2027" khi khác năm hiện tại. */
+export function fmtDay(iso: string, today: string = vnToday()): string {
+  const d = `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
+  return iso.slice(0, 4) === today.slice(0, 4) ? d : `${d}/${iso.slice(0, 4)}`;
+}
+export const cycleLabel = (start: string, end: string, today: string = vnToday()) => `${fmtDay(start, today)} → ${fmtDay(end, today)}`;
+
+/** Số ngày từ hôm nay tới ngày đó (âm = đã qua). */
+export const daysUntil = (iso: string, today: string = vnToday()) => Math.round((parse(iso).getTime() - parse(today).getTime()) / 86400000);
+
+/** Phần thời gian KG đã trôi qua (0–100), tính cả hôm nay. */
+export function cycleElapsedPct(start: string, end: string, today: string = vnToday()): number {
+  const s = parse(start).getTime(), e = parse(end).getTime() + 86400000;
+  const t = parse(today).getTime() + 86400000;
+  return Math.max(0, Math.min(100, Math.round(((t - s) / (e - s)) * 100)));
+}
+
+/** KG có chạy trong khoảng [from, to] không (giao nhau). */
+export const overlaps = (start: string, end: string, from: string, to: string) => start <= to && end >= from;
+
+export type DueTone = 'done' | 'overdue' | 'soon' | 'later';
+/** Nhãn hạn KF: "Quá hạn 2 ngày", "Hạn hôm nay", "Còn 3 ngày", "Hạn 20/12". */
+export function dueInfo(due: string, pct: number, today: string = vnToday()): { label: string; tone: DueTone; days: number } {
+  const days = daysUntil(due, today);
+  if (pct >= 100) return { label: `Hạn ${fmtDay(due, today)} · đã đạt`, tone: 'done', days };
+  if (days < 0) return { label: `Quá hạn ${-days} ngày`, tone: 'overdue', days };
+  if (days === 0) return { label: 'Hạn hôm nay', tone: 'soon', days };
+  if (days <= 3) return { label: `Còn ${days} ngày`, tone: 'soon', days };
+  return { label: `Hạn ${fmtDay(due, today)}`, tone: 'later', days };
+}
+export const DUE_TONE: Record<DueTone, string> = {
+  done: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+  overdue: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
+  soon: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
+  later: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300',
+};
+
+/** Tuần được tự đánh giá: tuần này và tuần trước, chỉ những tuần giao với thời gian KG. */
+export function kgCheckinWeeks(start: string, end: string, today: string = vnToday()): string[] {
+  const cur = weekStart(today);
+  return [cur, addDays(cur, -7)].filter((w) => overlaps(w, addDays(w, 6), start, end));
+}
+
+/** Gợi ý khoảng thời gian khi tạo KG. */
+export function cyclePresets(month: string, today: string = vnToday()): { key: string; label: string; start: string; end: string }[] {
+  const q = Math.floor((Number(month.slice(5, 7)) - 1) / 3) * 3 + 1;
+  const qStart = `${month.slice(0, 4)}-${String(q).padStart(2, '0')}-01`;
+  const from = month <= today && today <= monthEnd(month) ? today : month;
+  return [
+    { key: 'month', label: 'Cả tháng', start: month, end: monthEnd(month) },
+    { key: '2w', label: '2 tuần', start: from, end: addDays(from, 13) },
+    { key: '6w', label: '6 tuần', start: from, end: addDays(from, 41) },
+    { key: 'quarter', label: 'Cả quý', start: qStart, end: addDays(addMonths(qStart, 3), -1) },
+  ];
+}
