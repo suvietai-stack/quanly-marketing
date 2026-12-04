@@ -18,8 +18,12 @@ export interface K3dDay {
   first_planned_at: string | null; closed_at: string | null; note: string | null;
   items: K3dItem[]; carry: K3dItem[]; krs: K3dKf[];
 }
-/** KF trong Mục tiêu KG tháng này của chính mình — chọn khi lập việc để kết quả tự cộng dồn. */
-export interface K3dKf { id: string; title: string; kind: K3dKind; unit: string; target: number; current: number; start_value: number; is_focus: boolean; objective: string; objective_focus: boolean }
+/** KF của các KG đang chạy ngày đó (của chính mình) — chọn khi lập việc để kết quả tự cộng dồn. */
+export interface K3dKf {
+  id: string; title: string; kind: K3dKind; unit: string; target: number; current: number; start_value: number; is_focus: boolean; objective: string; objective_focus: boolean;
+  /** Hạn riêng của KF (có thể trống), ngày kết thúc KG và % hiện tại — để hiện "Sắp đến hạn". */
+  due_date: string | null; objective_end: string | null; pct: number;
+}
 export interface K3dPerson {
   user_id: string; full_name: string; unit_id: string; unit_name: string; block_name: string; position: string;
   items: number; done: number; avg_pct: number; late_added: number; vngb: number; obligated: boolean;
@@ -60,7 +64,7 @@ export const k3dKeys = {
 
 export async function readDay(userId: string | null, date: string, unit: string | null = null): Promise<K3dDay> {
   const d = await call<any>('k3d_day_read', { _user: userId, _date: date, _unit: unit });
-  return { ...d, items: (d.items ?? []).map(item), carry: (d.carry ?? []).map(item), krs: (d.krs ?? []).map((k: any) => ({ ...k, target: n(k.target), current: n(k.current), start_value: n(k.start_value) })) };
+  return { ...d, items: (d.items ?? []).map(item), carry: (d.carry ?? []).map(item), krs: (d.krs ?? []).map((k: any) => ({ ...k, target: n(k.target), current: n(k.current), start_value: n(k.start_value), due_date: k.due_date ?? null, objective_end: k.objective_end ?? null, pct: n(k.pct) })) };
 }
 export async function readTeam(date: string, unit: string): Promise<K3dTeam> {
   const d = await call<any>('k3d_team_read', { _date: date, _unit: unit });

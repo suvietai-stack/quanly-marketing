@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowRightLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Lock, Pencil, Plus, Star, Trash2, Unlock } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Flag, Lock, Pencil, Plus, Star, Trash2, Unlock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { addDays, vnToday } from '@/lib/okr/logic';
+import { DUE_TONE, addDays, daysUntil, dueInfo, fmtDay, vnToday } from '@/lib/okr/logic';
 import { carryItems, checkItem, closeDay, deleteItem, k3dErr, k3dKeys, readDay, reopenDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf, isMarketing } from '@/lib/k3d/api';
 import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, KIND_ORDER, MKT_EXAMPLES, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
 import { MyMonth } from './K3Month';
@@ -31,6 +31,7 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
   const q = useQuery({ queryKey: k3dKeys.day(uid, uid, date), queryFn: () => readDay(null, date), enabled: !!uid, staleTime: 15_000 });
   const refresh = () => qc.invalidateQueries({ queryKey: ['k3d-day', uid] });
   const [form, setForm] = useState<K3dItem | 'new' | null>(null);
+  const [presetKr, setPresetKr] = useState<string | null>(null);
   const [upd, setUpd] = useState<K3dItem | null>(null);
   const [closing, setClosing] = useState(false);
   const [carrying, setCarrying] = useState(false);
@@ -58,6 +59,8 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
             <span className="font-semibold">Chuyển sang hôm nay</span>
           </button>
         )}
+        {canAdd && date === today && <DueSoon krs={day.krs} linked={new Set(day.items.map((i) => i.kr_id).filter(Boolean) as string[])} today={today}
+          onPick={(id) => { setPresetKr(id); setForm('new'); }} />}
         {editable && date === today && day.items.length > 0 && !day.items.some((i) => i.priority === 'focus') && (
           <p className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200"><Star className="h-4 w-4" />Chưa có việc ⭐ Trọng tâm — chọn 1–3 việc quan trọng nhất hôm nay.</p>
         )}
@@ -70,18 +73,40 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
             <div className="flex flex-1 items-center gap-2 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Đã chốt sổ lúc {vnTime(day.closed_at!)}</div>
             {Date.now() <= Date.parse(day.close_due) && <Button variant="outline" onClick={() => reopen.mutate()} disabled={reopen.isPending}><Unlock className="mr-1 h-4 w-4" />Mở lại</Button>}
           </> : <>
-            {canAdd && <Button className="h-11 flex-1 md:flex-none" onClick={() => setForm('new')}><Plus className="mr-1 h-4 w-4" />Thêm việc</Button>}
+            {canAdd && <Button className="h-11 flex-1 md:flex-none" onClick={() => { setPresetKr(null); setForm('new'); }}><Plus className="mr-1 h-4 w-4" />Thêm việc</Button>}
             {date <= today && day.items.length > 0 && <Button variant="outline" className="h-11 flex-1 md:flex-none" onClick={() => setClosing(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Chốt sổ</Button>}
           </>}
         </div>
       </>}
       {day && date === today && <MyMonth />}
-      {form && <ItemForm item={form === 'new' ? null : form} date={date} krs={day?.krs ?? []} marketing={marketing} onClose={() => setForm(null)} onSaved={refresh} />}
+      {form && <ItemForm item={form === 'new' ? null : form} presetKr={form === 'new' ? presetKr : null} date={date} krs={day?.krs ?? []} marketing={marketing} onClose={() => setForm(null)} onSaved={refresh} />}
       {upd && <UpdateSheet item={upd} onClose={() => setUpd(null)} onEdit={() => { setForm(upd); setUpd(null); }} onSaved={refresh} />}
       {closing && day && <CloseSheet day={day} onClose={() => setClosing(false)} onSaved={refresh} />}
       {guide && <K3Guide onClose={() => setGuide(false)} />}
       {carrying && day && <CarrySheet items={day.carry} onClose={() => setCarrying(false)} onSaved={refresh} />}
     </div>
+  );
+}
+
+/** KF sắp đến hạn (≤ 3 ngày) hoặc quá hạn mà chưa đạt, chưa có việc hôm nay — bấm để thêm vào 3K. */
+function DueSoon({ krs, linked, today, onPick }: { krs: K3dKf[]; linked: Set<string>; today: string; onPick: (krId: string) => void }) {
+  const list = krs.filter((k) => k.due_date && k.pct < 100 && daysUntil(k.due_date, today) <= 3 && !linked.has(k.id))
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+  if (!list.length) return null;
+  return (
+    <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/40" aria-label="KF sắp đến hạn">
+      <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-amber-900 dark:text-amber-100"><Flag className="h-4 w-4" />Sắp đến hạn · bấm để thêm vào hôm nay</p>
+      <div className="space-y-1.5">{list.map((k) => {
+        const d = dueInfo(k.due_date!, k.pct, today);
+        return (
+          <button key={k.id} type="button" onClick={() => onPick(k.id)} className="flex min-h-12 w-full items-center gap-2 rounded-xl bg-background px-3 py-2 text-left text-sm active:bg-muted">
+            <Plus className="h-4 w-4 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{k.title}</span><span className="block truncate text-[11px] text-muted-foreground">{k.objective} · {Math.round(k.pct)}%</span></span>
+            <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium', DUE_TONE[d.tone])}>{d.label}</span>
+          </button>
+        );
+      })}</div>
+    </section>
   );
 }
 
@@ -176,15 +201,16 @@ function Chips<T extends string>({ value, options, onChange, label, className }:
   );
 }
 
-function ItemForm({ item, date, krs, marketing, onClose, onSaved }: { item: K3dItem | null; date: string; krs: K3dKf[]; marketing: boolean; onClose: () => void; onSaved: () => void }) {
-  const [krId, setKrId] = useState<string | null>(item?.kr_id ?? null);
+function ItemForm({ item, presetKr = null, date, krs, marketing, onClose, onSaved }: { item: K3dItem | null; presetKr?: string | null; date: string; krs: K3dKf[]; marketing: boolean; onClose: () => void; onSaved: () => void }) {
+  const preset = !item && presetKr ? krs.find((k) => k.id === presetKr) ?? null : null;
+  const [krId, setKrId] = useState<string | null>(item?.kr_id ?? preset?.id ?? null);
   const kf = krs.find((k) => k.id === krId) ?? null;
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [priority, setPriority] = useState<K3dPriority>(item?.priority ?? 'medium');
-  const [kind, setKind] = useState<K3dKind>(item?.kind ?? 'done');
+  const [title, setTitle] = useState(item?.title ?? preset?.title ?? '');
+  const [priority, setPriority] = useState<K3dPriority>(item?.priority ?? (preset ? 'high' : 'medium'));
+  const [kind, setKind] = useState<K3dKind>(item?.kind ?? preset?.kind ?? 'done');
   const [start, setStart] = useState(item && needsStart(item.kind) ? String(item.start_value) : '');
   const [target, setTarget] = useState(item && item.kind !== 'done' && item.kind !== 'checklist' ? String(item.target) : '');
-  const [unit, setUnit] = useState(item?.unit ?? '');
+  const [unit, setUnit] = useState(item?.unit ?? preset?.unit ?? '');
   const [steps, setSteps] = useState<string[]>(item?.steps.length ? item.steps.map((x) => x.t) : ['', '']);
   const [confirmDel, setConfirmDel] = useState(false);
   const cleanSteps = steps.map((x) => x.trim()).filter(Boolean);
@@ -210,10 +236,10 @@ function ItemForm({ item, date, krs, marketing, onClose, onSaved }: { item: K3dI
             }}>
               <option value="">— Không thuộc KF nào —</option>
               {[...new Set(krs.map((k) => k.objective))].map((o) => <optgroup key={o} label={`KG: ${o}`}>
-                {krs.filter((k) => k.objective === o).map((k) => <option key={k.id} value={k.id}>{k.is_focus ? '⭐ ' : ''}{k.title} ({fmtValue(k.kind, k.current, k.unit)} / {fmtValue(k.kind, k.target, k.unit)})</option>)}
+                {krs.filter((k) => k.objective === o).map((k) => <option key={k.id} value={k.id}>{k.is_focus ? '⭐ ' : ''}{k.title} ({fmtValue(k.kind, k.current, k.unit)} / {fmtValue(k.kind, k.target, k.unit)}){k.due_date ? ` · hạn ${fmtDay(k.due_date)}` : ''}</option>)}
               </optgroup>)}
             </select>
-            {kf && <p className="text-xs text-blue-700 dark:text-blue-400">Kết quả hôm nay sẽ tự cộng vào KF tháng{CUMULATIVE_KINDS.includes(kf.kind) ? '' : ' (KF này cập nhật số trong Mục tiêu KG)'}.</p>}
+            {kf && <p className="text-xs text-blue-700 dark:text-blue-400">{CUMULATIVE_KINDS.includes(kf.kind) ? 'Kết quả hôm nay sẽ tự cộng vào KF.' : 'KF này cập nhật số trong Mục tiêu KG.'}{kf.due_date ? ` Hạn KF: ${fmtDay(kf.due_date)}.` : ''}</p>}
           </div>}
           <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
             <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi 30 khách cũ khu vực Hà Nội" className="h-11" />
