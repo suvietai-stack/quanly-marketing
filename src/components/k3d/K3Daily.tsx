@@ -82,7 +82,7 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
       {day && date === today && <MyMonth />}
       {form && <ItemForm item={form === 'new' ? null : form} presetKr={form === 'new' ? presetKr : null} date={date} krs={day?.krs ?? []} marketing={marketing} onClose={() => setForm(null)} onSaved={refresh} />}
       {upd && <UpdateSheet item={upd} onClose={() => setUpd(null)} onEdit={() => { setForm(upd); setUpd(null); }} onSaved={refresh} />}
-      {lateItem && <K3LateRequestSheet item={lateItem} onClose={() => setLateItem(null)} />}}
+      {lateItem && <K3LateRequestSheet item={lateItem} onClose={() => setLateItem(null)} />}
       {day && date < today && <K3LateInbox date={date} />}
       {guide && <K3Guide onClose={() => setGuide(false)} />}
       {carrying && day && <CarrySheet items={day.carry} onClose={() => setCarrying(false)} onSaved={refresh} />}
