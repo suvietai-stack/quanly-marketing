@@ -93,9 +93,23 @@ export const checkItem = (id: string, done: boolean[], note: string) => call<voi
 export const updateItem = (id: string, current: number, note: string) => call<void>('k3d_item_update', { _id: id, _current: current, _note: note });
 export const deleteItem = (id: string) => call<void>('k3d_item_delete', { _id: id });
 export const carryItems = (ids: string[]) => call<number>('k3d_item_carry', { _ids: ids });
-export const closeDay = (date: string, note: string, vngb: { id: string; vn: string; gb: string }[]) =>
-  call<void>('k3d_day_close', { _date: date, _note: note, _vngb: vngb });
-export const reopenDay = (date: string) => call<void>('k3d_day_reopen', { _date: date });
+/** Original snapshots are immutable. Approved late results are stored separately as audit history. */
+export interface K3dLateRequest {
+  id: string; item_id: string; user_id: string; work_date: string;
+  item_title: string; employee_name: string; kind: K3dKind;
+  current: number; proposed_current: number;
+  steps: { t: string; d: boolean }[] | null; proposed_steps: boolean[] | null;
+  reason: string; proposed_note: string | null; status: 'pending' | 'approved' | 'rejected';
+  requested_at: string; decided_at: string | null; reviewer_id: string | null;
+  review_comment: string | null; can_decide: boolean;
+}
+export const lateKeys = { list: (uid: string, date: string | null) => ['k3d-late', uid, date] as const };
+export const readLateRequests = (date: string | null = null) =>
+  call<K3dLateRequest[]>('k3d_late_read', { _date: date });
+export const requestLateUpdate = (itemId: string, value: number | null, steps: boolean[] | null, note: string, reason: string) =>
+  call<string>('k3d_late_request', { _item: itemId, _current: value, _steps: steps, _note: note, _reason: reason });
+export const decideLateUpdate = (id: string, approve: boolean, comment: string) =>
+  call<void>('k3d_late_decide', { _request: id, _approve: approve, _comment: comment });
 
 /** Người dùng hiện tại thuộc Khối Marketing → form 3K Marketing ở mọi lối vào (kể cả 3K trung tâm). */
 export const isMarketing = () => call<boolean>('k3d_is_marketing', {});
