@@ -22,6 +22,14 @@ export const Route = createFileRoute("/api/public/wf/recover-cron")({
           const { data, error } = await (supabaseAdmin as any).rpc("biz_deadline_auto_notify");
           bizDeadline = error ? { error: error.message } : data;
         } catch (e: any) { console.error("[biz] deadline notify failed", e?.message); }
+        // Retry VN-midnight 3K close on the existing authenticated 5-minute pulse.
+        // Idempotent RPC: original day snapshots cannot be overwritten on retries.
+        let k3DailyClose: unknown = null;
+        try {
+          const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+          const { data, error } = await (supabaseAdmin as any).rpc('k3d_auto_close_tick');
+          k3DailyClose = error ? { error: error.message } : data;
+        } catch (e: any) { k3DailyClose = { error: 'Không chạy được chốt ngày 3K.' }; console.error('[k3d] close failed', e?.message); }
         let k3Report: unknown = null;
         let crmRemind: unknown = null;
         try {
@@ -31,7 +39,7 @@ export const Route = createFileRoute("/api/public/wf/recover-cron")({
         } catch { crmRemind = { error: 'Chưa tạo được nhắc lịch CRM.' }; }
         try { const k = await import('@/lib/biz/k3Automation.server'); k3Report = await k.processK3Reports(); }
         catch { k3Report = { error: 'Báo cáo 3K chưa gửi được; chốt sổ vẫn được giữ.' }; }
-        try { return Response.json({ ok: true, finRemind, bizDeadline, k3Report, crmRemind, ...(await s.recoverEvents(20)) }); }
+        try { return Response.json({ ok: true, finRemind, bizDeadline, k3Report, k3DailyClose, crmRemind, ...(await s.recoverEvents(20)) }); }
         catch (e: any) { console.error("[wf] recover failed", e?.message); return Response.json({ ok: false }, { status: 500 }); }
       },
     },

@@ -1,0 +1,35 @@
+name: 3K midnight seal and Lead approval validation
+on:
+  pull_request:
+    paths:
+      - 'drizzle/migrations/0500_k3d_auto_close_and_late_lead_review.sql'
+      - 'src/components/k3d/**'
+      - 'src/lib/k3d/**'
+      - 'src/routes/api/public/wf/recover-cron.ts'
+      - '.github/workflows/k3d-midnight-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'drizzle/migrations/0500_k3d_auto_close_and_late_lead_review.sql'
+      - 'src/components/k3d/**'
+      - 'src/lib/k3d/**'
+      - 'src/routes/api/public/wf/recover-cron.ts'
+      - '.github/workflows/k3d-midnight-validation.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.19'
+      - run: bun install --frozen-lockfile
+      - name: Database close, approval scope and 3K regression
+        run: bunx vitest run src/lib/k3d/midnight.database.test.ts src/lib/k3d/logic.test.ts src/lib/okr/kgCycles.database.test.ts
+      - name: Production bundle
+        run: bun run build
+      - name: TypeScript
+        run: bunx tsc --noEmit
