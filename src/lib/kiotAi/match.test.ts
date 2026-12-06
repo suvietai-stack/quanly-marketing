@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clampConfidence, isScanPhoto, mergeMatches, needsWebSearch, parseLook, parseVerdicts, parseWebNames,
+  pickCandidates, searchTerms, toMatches, type KiotProductRow,
+} from './match';
+
+const row = (code: string, img = true): KiotProductRow => ({
+  kiot_id: code.length, code, name: 'Bình ' + code, category_tree: 'Đồ thờ>>Choé', attributes: [],
+  base_price: 700000, on_hand: 2, image_url: img ? `https://cdn2-retail-images.kiotviet.vn/${code}.jpg` : null,
+});
+
+describe('Kiot AI matching', () => {
+  it('reads the photo description even inside code fences', () => {
+    const look = parseLook('```json\n{"category":"Choé","names":["Choé sen rạn"],"keywords":["men rạn","vẽ vàng"],"description":"Choé men rạn"}\n```');
+    expect(look?.names).toEqual(['Choé sen rạn']);
+    expect(look?.keywords).toContain('vẽ vàng');
+    expect(parseLook('không phải json')).toBeNull();
+  });
+
+  it('only accepts codes the AI was shown and never invents products', () => {
+    const allowed = new Set(['1028-chs12v', 'a2']);
+    const v = parseVerdicts('{"matches":[{"code":"FAKE-1","confidence":99},{"code":"1028-CHS12V","confidence":"91","reason":"Cùng dáng"},{"code":"A2","confidence":140},{"code":"a2","confidence":5}]}', allowed);
+    expect(v.map(x => x.code)).toEqual(['A2', '1028-CHS12V']);
+    expect(v[0].confidence).toBe(100);
+  });
+
+  it('turns verdicts into real KiotViet rows with price and stock', () => {
+    const rows = [row('1028-CHS12V')];
+    const m = toMatches([{ code: '1028-chs12v', confidence: 91, reason: 'x' }], rows, 'photo');
+    expect(m[0]).toMatchObject({ code: '1028-CHS12V', price: 700000, onHand: 2, category: 'Choé', via: 'photo' });
+  });
+
+  it('searches the web only when there is no confident match', () => {
+    const rows = [row('A1'), row('B2')];
+    expect(needsWebSearch([])).toBe(true);
+    expect(needsWebSearch(toMatches([{ code: 'A1', confidence: 69, reason: '' }], rows, 'photo'))).toBe(true);
+    expect(needsWebSearch(toMatches([{ code: 'A1', confidence: 70, reason: '' }], rows, 'photo'))).toBe(false);
+  });
+
+  it('merges photo and web rounds keeping the best score per code', () => {
+    const rows = [row('A1'), row('B2')];
+    const a = toMatches([{ code: 'A1', confidence: 50, reason: '' }], rows, 'photo');
+    const b = toMatches([{ code: 'A1', confidence: 80, reason: '' }, { code: 'B2', confidence: 60, reason: '' }], rows, 'web');
+    const m = mergeMatches(a, b);
+    expect(m.map(x => [x.code, x.confidence, x.via])).toEqual([['A1', 80, 'web'], ['B2', 60, 'web']]);
+  });
+
+  it('prefers candidates that have a KiotViet photo and skips ones already compared', () => {
+    const picked = pickCandidates([row('N1', false), row('P1'), row('P2')], 2, new Set(['p2']));
+    expect(picked.map(r => r.code)).toEqual(['P1', 'N1']);
+  });
+
+  it('builds de-duplicated search terms and web names', () => {
+    expect(searchTerms(['Choé sen', 'choé sen'], ['men rạn', 'x'])).toEqual(['Choé sen', 'men rạn']);
+    expect(parseWebNames('{"names":["Bình hút lộc"],"keywords":["men lam"]}')).toEqual(['Bình hút lộc', 'men lam']);
+    expect(clampConfidence('abc')).toBe(0);
+  });
+
+  it('accepts only small image data URLs from the phone', () => {
+    expect(isScanPhoto('data:image/jpeg;base64,AAAA')).toBe(true);
+    expect(isScanPhoto('https://example.com/a.jpg')).toBe(false);
+    expect(isScanPhoto('data:image/svg+xml;base64,AAAA')).toBe(false);
+  });
+});
+
+describe('Kiot AI web references', () => {
+  it('keeps at most three https references with real names', async () => {
+    const { parseWebRefs } = await import('./match');
+    const refs = parseWebRefs(JSON.stringify({ refs: [
+      { name: 'Bình hút lộc men lam', url: 'https://a.vn/p', image_url: 'https://a.vn/i.jpg' },
+      { name: 'bình hút lộc men lam', url: 'https://b.vn' },
+      { name: 'Lọ lục bình', url: 'http://insecure.vn', image_url: 'javascript:alert(1)' },
+      { name: 'Choé', url: 'https://c.vn' },
+      { name: 'Hũ gạo', url: 'https://d.vn' },
+    ] }));
+    expect(refs.map(r => r.name)).toEqual(['Bình hút lộc men lam', 'Lọ lục bình', 'Choé']);
+    expect(refs[1]).toMatchObject({ url: null, imageUrl: null });
+  });
+});
