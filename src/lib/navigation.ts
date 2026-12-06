@@ -34,6 +34,7 @@ export const navigationGroups: NavGroup[] = [
   ] },
   { label: "Showroom", icon: Store, items: [
     { to: "/showroom", label: "Tổng quan Showroom", icon: Store, perm: "showroom.view" },
+    { to: "/showroom/kiot-ai", label: "Kiot AI", icon: PackageSearch, anyPerm: ["showroom.view", "showroom.view_unit", "showroom.view_all"] },
     { to: "/showroom/plans", label: "Kế hoạch", icon: FileText, centerPlanArea: 'showroom' },
     { to: "/showroom/3k", label: "3K Showroom", icon: ClipboardCheck, perm: "showroom.k3.use" },
     { to: "/showroom/shifts", label: "Lịch trực Showroom", icon: CalendarDays, anyPerm: ["showroom.shift.view","showroom.shift.view_all"] },
