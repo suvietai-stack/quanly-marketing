@@ -62,3 +62,18 @@ describe('Kiot AI matching', () => {
     expect(isScanPhoto('data:image/svg+xml;base64,AAAA')).toBe(false);
   });
 });
+
+describe('Kiot AI web references', () => {
+  it('keeps at most three https references with real names', async () => {
+    const { parseWebRefs } = await import('./match');
+    const refs = parseWebRefs(JSON.stringify({ refs: [
+      { name: 'Bình hút lộc men lam', url: 'https://a.vn/p', image_url: 'https://a.vn/i.jpg' },
+      { name: 'bình hút lộc men lam', url: 'https://b.vn' },
+      { name: 'Lọ lục bình', url: 'http://insecure.vn', image_url: 'javascript:alert(1)' },
+      { name: 'Choé', url: 'https://c.vn' },
+      { name: 'Hũ gạo', url: 'https://d.vn' },
+    ] }));
+    expect(refs.map(r => r.name)).toEqual(['Bình hút lộc men lam', 'Lọ lục bình', 'Choé']);
+    expect(refs[1]).toMatchObject({ url: null, imageUrl: null });
+  });
+});

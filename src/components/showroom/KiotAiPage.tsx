@@ -5,8 +5,8 @@ import { AlertCircle, Camera, ChevronRight, Globe, ImagePlus, Package, ScanLine,
 import { useServerFn } from '@tanstack/react-start';
 import { cn } from '@/lib/utils';
 import { confidenceBand, confidenceLabel, isPreviewImage } from '@/lib/kiotAi/contract';
-import type { KiotAiMatch, KiotAiScanResult } from '@/lib/kiotAi/match';
-import { scanKiotAi } from '@/lib/kiotAi/scan.functions';
+import { STRONG_MATCH, WEAK_RESULTS, type KiotAiMatch, type KiotAiScanResult, type WebRef } from '@/lib/kiotAi/match';
+import { scanKiotAi, searchKiotAiByName } from '@/lib/kiotAi/scan.functions';
 import './kiotAi.css';
 
 const MB = 12;
@@ -75,6 +75,24 @@ function MatchCard({ match, index, onOpen }: { match: KiotAiMatch; index: number
 }
 
 type Phase = 'idle' | 'ready' | 'scanning' | 'results';
+type ByName = { name: string; loading: boolean; matches: KiotAiMatch[]; error: string | null };
+
+function WebRefCard({ item, active, onPick }: { item: WebRef; active: boolean; onPick: () => void }) {
+  const [broken, setBroken] = useState(false);
+  return <div className={cn('flex items-center gap-3 rounded-xl border bg-card p-2.5', active && 'border-primary')}>
+    <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+      {item.imageUrl && !broken ? <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="h-full w-full object-cover" />
+        : <Globe className="h-6 w-6 text-muted-foreground" />}
+    </div>
+    <div className="min-w-0 flex-1">
+      <button type="button" onClick={onPick} className="text-left text-sm font-semibold leading-snug text-primary underline-offset-2 hover:underline">
+        {item.name}
+      </button>
+      <p className="mt-1 text-xs text-muted-foreground">Bấm tên để tra lại KiotViet theo tên này</p>
+      {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer" className="mt-1 block truncate text-xs text-muted-foreground underline">{new URL(item.url).hostname}</a>}
+    </div>
+  </div>;
+}
 
 /**
  * Mobile first: chụp ảnh → AI đọc ảnh → tra hàng KiotViet trên Base → AI so ảnh từng mã;
@@ -86,6 +104,9 @@ export function KiotAiPage() {
   const galleryRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
   const fileRef = useRef<File | null>(null);
+  const photoRef = useRef<string | null>(null);
+  const byNameFn = useServerFn(searchKiotAiByName);
+  const [byName, setByName] = useState<ByName | null>(null);
   const runRef = useRef(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -120,6 +141,7 @@ export function KiotAiPage() {
     const file = fileRef.current;
     if (!file) return;
     const run = ++runRef.current;
+    setByName(null);
     setSelected(null);
     setError(null);
     setPhase('scanning');
@@ -127,6 +149,7 @@ export function KiotAiPage() {
     const slow = setTimeout(() => { if (runRef.current === run) setStep('Chưa thấy mã chắc chắn, đang tìm tên gọi trên web rồi tra lại…'); }, 15000);
     try {
       const photo = await photoDataUrl(file);
+      photoRef.current = photo;
       const data = await scan({ data: { photo } }) as KiotAiScanResult;
       if (runRef.current !== run) return;
       setResult(data);
@@ -138,8 +161,23 @@ export function KiotAiPage() {
     } finally { clearTimeout(slow); }
   };
 
+  const lookupName = async (name: string) => {
+    const photo = photoRef.current;
+    if (!photo) return;
+    const run = runRef.current;
+    setByName({ name, loading: true, matches: [], error: null });
+    try {
+      const matches = await byNameFn({ data: { photo, name } }) as KiotAiMatch[];
+      if (runRef.current === run) setByName({ name, loading: false, matches, error: null });
+    } catch (e) {
+      if (runRef.current === run) setByName({ name, loading: false, matches: [], error: e instanceof Error ? e.message : 'Tra lại chưa thành công.' });
+    }
+  };
+
   const reset = () => {
     runRef.current++;
+    photoRef.current = null;
+    setByName(null);
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     objectUrlRef.current = null;
     fileRef.current = null;
@@ -152,6 +190,8 @@ export function KiotAiPage() {
 
   const scanned = phase === 'scanning';
   const best = result?.matches[0];
+  const weak = !best || best.confidence < STRONG_MATCH;
+  const shown = result ? (weak ? result.matches.slice(0, WEAK_RESULTS) : result.matches) : [];
   return <div className="kiot-ai mx-auto w-full max-w-2xl space-y-4 pb-8 sm:space-y-5">
     <header className="flex items-start justify-between gap-3">
       <div className="min-w-0">
@@ -226,21 +266,28 @@ export function KiotAiPage() {
           <p className="mt-1 text-xs text-muted-foreground">{result.look.description || 'AI đã xem ảnh và so với hàng KiotViet.'}</p>
         </div>
       </div>
-      {result.usedWeb && <p className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
-        <Globe className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Ảnh chưa khớp chắc với mã nào, AI đã tìm tên gọi trên web ({result.webNames.slice(0, 3).join(', ')}) rồi tra lại KiotViet.</span>
-      </p>}
       <div className="flex items-center justify-between gap-2 pt-2">
-        <h3 className="text-base font-semibold">Mã KiotViet tương tự</h3>
+        <h3 className="text-base font-semibold">{weak ? 'Mã KiotViet gần nhất' : 'Mã KiotViet tương tự'}</h3>
         <span className="text-xs text-muted-foreground">% khớp</span>
       </div>
-      {result.matches.length ? <div className="space-y-2">
-        {result.matches.map((m, i) => <MatchCard key={m.code} match={m} index={i} onOpen={() => setSelected(m)} />)}
+      {shown.length ? <div className="space-y-2">
+        {shown.map((m, i) => <MatchCard key={m.code} match={m} index={i} onOpen={() => setSelected(m)} />)}
       </div> : <div role="status" className="space-y-1 rounded-xl border bg-card p-4">
         <p className="flex items-center gap-2 text-sm font-semibold"><Package className="h-4 w-4 text-muted-foreground" /> Không tìm thấy mã phù hợp</p>
         <p className="text-sm text-muted-foreground">Đã so {result.searched} mã KiotViet. Thử chụp rõ hơn, đủ sáng, chụp thẳng sản phẩm.</p>
       </div>}
-      {best && best.confidence < 70 && <p className="text-xs leading-relaxed text-muted-foreground">Độ khớp còn thấp: hãy đối chiếu ảnh và mã trước khi báo khách.</p>}
+      {best && weak && <p className="text-xs leading-relaxed text-muted-foreground">Độ khớp còn thấp: hãy đối chiếu ảnh và mã trước khi báo khách.</p>}
+      {weak && result.webRefs.length > 0 && <div className="space-y-2 pt-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold"><Globe className="h-4 w-4 text-muted-foreground" /> Tham khảo trên mạng</h3>
+        {result.webRefs.map(r => <WebRefCard key={r.name} item={r} active={byName?.name === r.name} onPick={() => lookupName(r.name)} />)}
+      </div>}
+      {byName && <div className="space-y-2 pt-1" aria-live="polite">
+        <h3 className="text-sm font-semibold">Tra KiotViet theo tên “{byName.name}”</h3>
+        {byName.loading ? <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><span className="kiot-ai-pulse-dot" /> AI đang tra lại và so ảnh…</p>
+          : byName.error ? <p role="alert" className="text-sm text-destructive">{byName.error}</p>
+          : byName.matches.length ? byName.matches.slice(0, WEAK_RESULTS).map((m, i) => <MatchCard key={m.code} match={m} index={i} onOpen={() => setSelected(m)} />)
+          : <p className="text-sm text-muted-foreground">Không có mã KiotViet nào hợp với tên này.</p>}
+      </div>}
       <Button className="h-14 w-full rounded-xl text-base" onClick={reset}><Camera className="mr-2 h-5 w-5" /> Quét sản phẩm khác</Button>
     </section>}
 

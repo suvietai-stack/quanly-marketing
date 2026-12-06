@@ -48,13 +48,21 @@ export interface KiotAiMatch {
   via: MatchVia;
 }
 
+/** A web reference ("Tham khảo trên mạng"): what sellers call the item, with a picture. */
+export interface WebRef { name: string; url: string | null; imageUrl: string | null }
+
 export interface KiotAiScanResult {
   look: PhotoLook;
   matches: KiotAiMatch[];
   usedWeb: boolean;
   webNames: string[];
+  webRefs: WebRef[];
   searched: number;
 }
+
+export const MAX_WEB_REFS = 3;
+/** Below STRONG_MATCH we show only the closest few and the web references. */
+export const WEAK_RESULTS = 3;
 
 const clean = (v: unknown, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const list = (v: unknown, n: number, max = 60) => Array.isArray(v)
@@ -88,6 +96,28 @@ export function parseWebNames(raw: string | null | undefined): string[] {
   const o = parseJsonObject(raw);
   if (!o) return [];
   return [...list(o.names, 6), ...list(o.keywords, 8, 40)].slice(0, 12);
+}
+
+const httpsUrl = (v: unknown) => {
+  const s = clean(v, 500);
+  try { return s && new URL(s).protocol === 'https:' ? s : null; } catch { return null; }
+};
+
+export function parseWebRefs(raw: string | null | undefined): WebRef[] {
+  const o = parseJsonObject(raw);
+  const items = Array.isArray(o?.refs) ? o!.refs as unknown[] : [];
+  const seen = new Set<string>();
+  const out: WebRef[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const name = clean(r.name, 80);
+    if (name.length < 2 || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push({ name, url: httpsUrl(r.url), imageUrl: httpsUrl(r.image_url) });
+    if (out.length >= MAX_WEB_REFS) break;
+  }
+  return out;
 }
 
 export function clampConfidence(v: unknown): number {

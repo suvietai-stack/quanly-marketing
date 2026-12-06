@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { providerKey } from '@/lib/aiSuviet/providerKey.server';
 import {
-  MAX_RESULTS, mergeMatches, needsWebSearch, parseLook, parseVerdicts, parseWebNames, pickCandidates,
-  searchTerms, toMatches, type KiotAiMatch, type KiotAiScanResult, type KiotProductRow, type MatchVia, type PhotoLook,
+  MAX_RESULTS, mergeMatches, needsWebSearch, parseLook, parseVerdicts, parseWebNames, parseWebRefs, pickCandidates,
+  searchTerms, toMatches, type KiotAiMatch, type KiotAiScanResult, type KiotProductRow, type MatchVia, type PhotoLook, type WebRef,
 } from './match';
 
 const CANDIDATES_SHOWN = 14;
@@ -47,7 +47,8 @@ Không bịa mã: chỉ dùng đúng mã được liệt kê. Bỏ qua chữ/hư
 Chỉ trả về JSON: {"matches":[{"code":"mã","confidence":0-100,"reason":"lý do ngắn tiếng Việt"}]} gồm tối đa ${MAX_RESULTS} mã khớp nhất.`;
 
 const WEB_PROMPT = `Tìm trên web (Google, sàn TMĐT, web gốm Bát Tràng) xem món hàng gốm sứ trong ảnh thường được người bán gọi tên là gì bằng tiếng Việt.
-Chỉ trả về JSON: {"names":["tên gọi phổ biến"],"keywords":["từ khoá ngắn: dáng, men, hoạ tiết"]}`;
+Chọn 2-3 trang bán/giới thiệu món giống nhất. Chỉ dùng link và ảnh có thật trong kết quả tìm kiếm, không bịa.
+Chỉ trả về JSON: {"names":["tên gọi phổ biến"],"keywords":["từ khoá ngắn: dáng, men, hoạ tiết"],"refs":[{"name":"tên sản phẩm trên trang đó","url":"https://...","image_url":"https://... hoặc rỗng"}]}`;
 
 async function lookup(db: SupabaseClient, terms: string[]): Promise<KiotProductRow[]> {
   if (!terms.length) return [];
@@ -73,14 +74,27 @@ async function judge(key: string, photo: string, rows: KiotProductRow[], via: Ma
   return toMatches(parseVerdicts(res.text, allowed), rows, via);
 }
 
-async function webNames(key: string, photo: string): Promise<string[]> {
+async function webLookup(key: string, photo: string): Promise<{ names: string[]; refs: WebRef[] }> {
   const content: Content[] = [{ type: 'input_text', text: 'Món này tên gọi là gì?' }, { type: 'input_image', image_url: photo, detail: 'low' }];
   for (const tool of ['web_search', 'web_search_preview']) {
-    const res = await callModel(key, WEB_PROMPT, content, { tools: [{ type: tool }], maxOutput: 600, timeoutMs: 45_000 });
-    if (res.ok) return parseWebNames(res.text);
+    const res = await callModel(key, WEB_PROMPT, content, { tools: [{ type: tool }], maxOutput: 900, timeoutMs: 45_000 });
+    if (res.ok) {
+      const refs = parseWebRefs(res.text);
+      return { names: searchTerms(parseWebNames(res.text), refs.map(r => r.name)), refs };
+    }
     if (res.status !== 400) break;
   }
-  return [];
+  return { names: [], refs: [] };
+}
+
+/** "Tham khảo trên mạng": staff taps a web name → look KiotViet up by that name and compare the photo again. */
+export async function searchKiotByName(db: SupabaseClient, photo: string, name: string): Promise<KiotAiMatch[]> {
+  const key = await providerKey();
+  if (!key) throw new Error('Base chưa có khoá AI. Quản trị vào Cài đặt AI để thêm khoá OpenAI.');
+  const words = name.split(/\s+/).filter(w => w.length >= 2);
+  const terms = searchTerms([name], words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(-2).join(' ')] : []);
+  const rows = pickCandidates(await lookup(db, terms), CANDIDATES_SHOWN);
+  return mergeMatches(await judge(key, photo, rows, 'web'), []);
 }
 
 export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<KiotAiScanResult> {
@@ -98,8 +112,9 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
 
   let usedWeb = false;
   let names: string[] = [];
+  let refs: WebRef[] = [];
   if (needsWebSearch(matches)) {
-    names = await webNames(key, photo);
+    ({ names, refs } = await webLookup(key, photo));
     if (names.length) {
       usedWeb = true;
       const rows2 = await lookup(db, searchTerms(names, look.keywords));
@@ -108,5 +123,5 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
       if (shown2.length) matches = mergeMatches(matches, await judge(key, photo, shown2, 'web'));
     }
   }
-  return { look, matches: mergeMatches(matches, []), usedWeb, webNames: names, searched };
+  return { look, matches: mergeMatches(matches, []), usedWeb, webNames: names, webRefs: needsWebSearch(matches) ? refs : [], searched };
 }
