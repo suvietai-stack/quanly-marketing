@@ -65,7 +65,7 @@ function MatchCard({ match, index, onOpen }: { match: KiotAiMatch; index: number
       {index === 0 && <p className="mb-1 text-xs font-medium text-primary">Khớp nhất</p>}
       <p className="text-sm font-semibold leading-snug">{match.name}</p>
       <p className="mt-1 text-xs text-muted-foreground">{match.code} · {money(match.price)}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{stock(match.onHand)}{match.via === 'web' ? ' · tìm qua tên trên web' : ''}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{stock(match.onHand)}{match.via === 'web' ? ' · tìm qua tên trên web' : match.via === 'name' ? ' · tìm theo tên hàng' : ''}</p>
     </div>
     <div className="flex shrink-0 items-center gap-1">
       <span className={cn('text-lg font-semibold tabular-nums', strong ? 'text-emerald-700 dark:text-emerald-400' : 'text-foreground')}>{match.confidence}%</span>
@@ -333,7 +333,7 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
         {selected && <div className="space-y-4">
           <SheetHeader className="pr-8 text-left">
             <SheetTitle className="text-lg">{selected.name}</SheetTitle>
-            <SheetDescription>{confidenceLabel(selected.confidence)} · {selected.via === 'web' ? 'tìm qua tên gọi trên web' : 'so trực tiếp bằng ảnh'}</SheetDescription>
+            <SheetDescription>{confidenceLabel(selected.confidence)} · {selected.via === 'web' ? 'tìm qua tên gọi trên web' : selected.via === 'name' ? 'tìm theo tên hàng, rồi so ảnh' : 'so trực tiếp bằng ảnh'}</SheetDescription>
           </SheetHeader>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex h-40 items-center justify-center overflow-hidden rounded-xl bg-muted">{preview && <img src={preview} alt="Ảnh khách chụp" className="h-full w-full object-cover" />}</div>

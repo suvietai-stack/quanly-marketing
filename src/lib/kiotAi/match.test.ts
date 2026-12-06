@@ -127,3 +127,20 @@ describe('Kiot AI image-only re-check', () => {
     expect(applyVerdicts(pass1, [], new Set(['a']))).toEqual(pass1);
   });
 });
+
+describe('Kiot AI factor score', () => {
+  it('adds weighted factors instead of trusting one AI number', async () => {
+    const { parseFactorVerdicts } = await import('./match');
+    const raw = JSON.stringify({ matches: [
+      { code: 'ATT', same_type: true, body: 9, parts: 8, color: 9, pattern: 10, size: 7, confidence: 10, note: 'cùng núm nắp' },
+      { code: 'ALQC', same_type: true, body: 3, parts: 6, color: 9, pattern: 10, size: 8, confidence: 95 },
+      { code: 'LO1', same_type: false, body: 9, parts: 9, color: 9, pattern: 9, size: 9 },
+      { code: 'HALF', same_type: true, body: 9 },
+      { code: 'GHOST', same_type: true, body: 9, parts: 9, color: 9, pattern: 9, size: 9 },
+    ] });
+    const out = parseFactorVerdicts(raw, new Set(['att', 'alqc', 'lo1', 'half']));
+    expect(out.map(v => [v.code, v.confidence])).toEqual([['ATT', 87], ['ALQC', 65], ['LO1', 10]]);
+    expect(out[0].reason).toBe('Dáng thân 9/10 · Nắp/vòi/quai/miệng 8/10 · Màu đất/men 9/10 · Hoa văn 10/10 · Kích cỡ 7/10. cùng núm nắp');
+    expect(out[2].reason.startsWith('Khác loại món')).toBe(true);
+  });
+});
