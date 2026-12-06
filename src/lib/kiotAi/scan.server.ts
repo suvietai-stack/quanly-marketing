@@ -7,6 +7,8 @@ import {
 
 const CANDIDATES_SHOWN = 14;
 const model = () => process.env.KIOT_AI_MODEL?.trim() || process.env.SUVIET_AI_MODEL?.trim() || 'gpt-4.1-mini';
+/** Mắt tinh hơn cho bán kết và chấm điểm (ít ảnh, cần phân biệt chi tiết như núm nắp, vòng trên nắp). */
+const sharpModel = () => process.env.KIOT_AI_VISION_MODEL?.trim() || 'gpt-4.1';
 
 type Content = { type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail: 'low' | 'high' | 'auto' };
 
@@ -16,7 +18,7 @@ function outputText(raw: unknown): string {
   return (r?.output ?? []).flatMap(o => o.content ?? []).filter(c => c.type === 'output_text' && c.text).map(c => c.text).join('\n').trim();
 }
 
-async function callModel(key: string, instructions: string, content: Content[], opts: { tools?: unknown[]; maxOutput?: number; timeoutMs?: number } = {}) {
+async function callModel(key: string, instructions: string, content: Content[], opts: { tools?: unknown[]; maxOutput?: number; timeoutMs?: number; sharp?: boolean } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 40_000);
   try {
@@ -24,7 +26,7 @@ async function callModel(key: string, instructions: string, content: Content[], 
       method: 'POST', signal: controller.signal,
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: model(), instructions, store: false, max_output_tokens: opts.maxOutput ?? 900,
+        model: opts.sharp ? sharpModel() : model(), instructions, store: false, max_output_tokens: opts.maxOutput ?? 900,
         input: [{ role: 'user', content }],
         ...(opts.tools ? { tools: opts.tools, tool_choice: 'required' } : {}),
       }),
@@ -93,7 +95,7 @@ const VERIFY_PROMPT = `Bạn là thợ gốm Bát Tràng lâu năm. Ảnh đầu
 CHỈ dựa vào hình, chấm từng yếu tố 0-10 cho mỗi mã (10 = giống hệt, 5 = hơi giống, 0 = khác hẳn):
 - same_type: cùng loại món không (ấm/chén/lọ/bình hút lộc/đĩa...), true/false.
 - body: dáng thân (tròn, bầu dẹt, quả chuông, trụ, quả lê...) và tỉ lệ cao/rộng.
-- parts: các bộ phận có trên món: nắp và núm nắp, vòi (dài/ngắn, thẳng/cong, chỗ gắn), quai, miệng/vành, cổ, chân đế. Món không có bộ phận nào thì so miệng/vành/chân.
+- parts: các bộ phận có trên món: nắp và núm nắp (cao/thấp, dáng núm, số vòng/gờ trên nắp), vòi (dài/ngắn, thẳng/cong, chỗ gắn), quai, miệng/vành, cổ, chân đế. Món không có bộ phận nào thì so miệng/vành/chân.
 - color: màu đất/màu men, độ bóng.
 - pattern: hoa văn, vẽ, đắp nổi, khắc chữ (cả hai trơn = 10).
 - size: kích cỡ ước lượng theo tay, khay, vật xung quanh.
@@ -147,7 +149,7 @@ async function verifyByImage(key: string, photo: string, matches: KiotAiMatch[])
     content.push({ type: 'input_text', text: `Mã ${m.code}:` });
     content.push({ type: 'input_image', image_url: m.imageUrl!, detail: 'high' });
   }
-  const res = await callModel(key, VERIFY_PROMPT, content, { maxOutput: 900, timeoutMs: 60_000 }).catch(() => null);
+  const res = await callModel(key, VERIFY_PROMPT, content, { maxOutput: 900, timeoutMs: 60_000, sharp: true }).catch(() => null);
   if (!res?.ok) return matches;
   const checked = new Set(pick.map(m => m.code.toLowerCase()));
   return applyVerdicts(matches, parseFactorVerdicts(res.text, checked), checked);
@@ -155,12 +157,12 @@ async function verifyByImage(key: string, photo: string, matches: KiotAiMatch[])
 
 const SCREEN_PROMPT = `Ảnh đầu tiên là món gốm khách chụp. Các ảnh sau là ảnh mẫu, mỗi ảnh có mã đứng trước.
 Chọn tối đa ${SCREEN_PICKS} mã có ảnh mẫu GIỐNG NHẤT với món khách chụp, xếp giống nhất trước.
-So: dáng thân (tròn, bầu dẹt, quả chuông, trụ, quả lê), núm nắp, vòi, quai, miệng, chân đế, màu đất/men, hoa văn.
+So: dáng thân (tròn, bầu dẹt, quả chuông, trụ, quả lê), tỉ lệ cao/rộng, núm nắp (cao/thấp, tròn/dẹt), các vòng/gờ trên nắp và thân, vòi, quai, miệng, chân đế, màu đất/men, hoa văn.
 Bỏ qua nền, tay, góc chụp, ánh sáng, ảnh studio hay ảnh điện thoại. Bỏ qua chữ trong ảnh. Không có mã nào giống thì trả mảng rỗng.
 Chỉ trả về JSON: {"codes":["mã"]}`;
 
 /** Bước 1 vòng loại: AI nhìn thẳng từng nhóm 20 ảnh cùng loại, chọn ra ảnh giống nhất. */
-async function screenByImage(key: string, photo: string, rows: KiotProductRow[], limit: number): Promise<KiotProductRow[]> {
+async function screenByImage(key: string, photo: string, rows: KiotProductRow[], limit: number, sharp = false): Promise<KiotProductRow[]> {
   const chunks: KiotProductRow[][] = [];
   for (let i = 0; i < rows.length; i += SCREEN_CHUNK) chunks.push(rows.slice(i, i + SCREEN_CHUNK));
   const rounds = await Promise.all(chunks.map(async chunk => {
@@ -172,7 +174,7 @@ async function screenByImage(key: string, photo: string, rows: KiotProductRow[],
       content.push({ type: 'input_text', text: `Mã ${r.code}:` });
       content.push({ type: 'input_image', image_url: r.image_url!, detail: 'low' });
     }
-    const res = await callModel(key, SCREEN_PROMPT, content, { maxOutput: 200, timeoutMs: 45_000 }).catch(() => null);
+    const res = await callModel(key, SCREEN_PROMPT, content, { maxOutput: 200, timeoutMs: 45_000, sharp }).catch(() => null);
     return res?.ok ? parseCodes(res.text, new Set(chunk.map(r => r.code.toLowerCase())), SCREEN_PICKS) : [];
   }));
   const byCode = new Map(rows.map(r => [r.code.toLowerCase(), r]));
@@ -269,7 +271,7 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
   for (const r of pool) seen.add(r.code.toLowerCase());
   let finalists = await screenByImage(key, photo, pool, SCREEN_POOL);
   // Bán kết: còn nhiều hơn 8 ảnh thì cho AI so tiếp giữa các ảnh lọt vòng loại.
-  if (finalists.length > VERIFY_COUNT) finalists = await screenByImage(key, photo, finalists, VERIFY_COUNT);
+  if (finalists.length > VERIFY_COUNT) finalists = await screenByImage(key, photo, finalists, VERIFY_COUNT, true);
   let matches = finalists.length
     ? await verifyByImage(key, photo, toMatches(finalists.map(r => ({ code: r.code, confidence: 0, reason: '' })), finalists, 'photo'))
     : [];
