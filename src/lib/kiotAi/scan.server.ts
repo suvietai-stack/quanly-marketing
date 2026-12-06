@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { providerKey } from '@/lib/aiSuviet/providerKey.server';
 import {
-  SHORTLIST, VERIFY_COUNT, applyVerdicts, parseFactorVerdicts, PRODUCT_TYPES, fingerprint, mergeMatches, productTypeKeys, typeWords, needsWebSearch, parseLook, parseVerdicts, parseWebNames, parseWebRefs, pickCandidates,
+  SHORTLIST, VERIFY_COUNT, SCREEN_POOL, SCREEN_CHUNK, SCREEN_PICKS, parseCodes, interleavePicks, applyVerdicts, parseFactorVerdicts, PRODUCT_TYPES, fingerprint, mergeMatches, productTypeKeys, typeWords, needsWebSearch, parseLook, parseVerdicts, parseWebNames, parseWebRefs, pickCandidates,
   searchTerms, toMatches, type KiotAiMatch, type KiotAiScanResult, type KiotProductRow, type MatchVia, type PhotoLook, type WebRef,
 } from './match';
 
@@ -153,6 +153,32 @@ async function verifyByImage(key: string, photo: string, matches: KiotAiMatch[])
   return applyVerdicts(matches, parseFactorVerdicts(res.text, checked), checked);
 }
 
+const SCREEN_PROMPT = `Ảnh đầu tiên là món gốm khách chụp. Các ảnh sau là ảnh mẫu, mỗi ảnh có mã đứng trước.
+Chọn tối đa ${SCREEN_PICKS} mã có ảnh mẫu GIỐNG NHẤT với món khách chụp, xếp giống nhất trước.
+So: dáng thân (tròn, bầu dẹt, quả chuông, trụ, quả lê), núm nắp, vòi, quai, miệng, chân đế, màu đất/men, hoa văn.
+Bỏ qua nền, tay, góc chụp, ánh sáng, ảnh studio hay ảnh điện thoại. Bỏ qua chữ trong ảnh. Không có mã nào giống thì trả mảng rỗng.
+Chỉ trả về JSON: {"codes":["mã"]}`;
+
+/** Bước 1 vòng loại: AI nhìn thẳng từng nhóm 20 ảnh cùng loại, chọn ra ảnh giống nhất. */
+async function screenByImage(key: string, photo: string, rows: KiotProductRow[], limit: number): Promise<KiotProductRow[]> {
+  const chunks: KiotProductRow[][] = [];
+  for (let i = 0; i < rows.length; i += SCREEN_CHUNK) chunks.push(rows.slice(i, i + SCREEN_CHUNK));
+  const rounds = await Promise.all(chunks.map(async chunk => {
+    const content: Content[] = [
+      { type: 'input_text', text: 'Ảnh khách chụp:' },
+      { type: 'input_image', image_url: photo, detail: 'high' },
+    ];
+    for (const r of chunk) {
+      content.push({ type: 'input_text', text: `Mã ${r.code}:` });
+      content.push({ type: 'input_image', image_url: r.image_url!, detail: 'low' });
+    }
+    const res = await callModel(key, SCREEN_PROMPT, content, { maxOutput: 200, timeoutMs: 45_000 }).catch(() => null);
+    return res?.ok ? parseCodes(res.text, new Set(chunk.map(r => r.code.toLowerCase())), SCREEN_PICKS) : [];
+  }));
+  const byCode = new Map(rows.map(r => [r.code.toLowerCase(), r]));
+  return interleavePicks(rounds, limit).map(c => byCode.get(c.toLowerCase())!).filter(Boolean);
+}
+
 async function webLookup(key: string, photo: string): Promise<{ names: string[]; refs: WebRef[] }> {
   const content: Content[] = [{ type: 'input_text', text: 'Món này tên gọi là gì?' }, { type: 'input_image', image_url: photo, detail: 'low' }];
   for (const tool of ['web_search', 'web_search_preview']) {
@@ -170,7 +196,7 @@ async function visualNeighbours(db: SupabaseClient, key: string, look: PhotoLook
   const v = await embed(key, fingerprint(look));
   if (!v) return [];
   const run = async (type: string | null) => {
-    const { data, error } = await db.rpc('kiot_visual_search' as never, { p_embedding: vectorText(v), p_type: type, p_limit: 30 } as never);
+    const { data, error } = await db.rpc('kiot_visual_search' as never, { p_embedding: vectorText(v), p_type: type, p_limit: SCREEN_POOL } as never);
     if (error) { console.error('kiot_visual_search failed', error.code); return []; }
     return (data ?? []) as unknown as KiotProductRow[];
   };
@@ -238,9 +264,17 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
     rows.length ? verifyByImage(key, photo, await judge(key, photo, rows, via, showNames)) : [];
 
   // Bước 1 — ẢNH: chỉ mã có ảnh, lấy theo dấu vân tay hình ảnh; AI không được xem tên hàng.
-  const byImage = take((await visualNeighbours(db, key, look)).filter(r => r.image_url));
-  let matches = await step(byImage, 'photo', false);
-  let searched = byImage.length;
+  // Vòng loại: AI nhìn thẳng tới 240 ảnh cùng loại; vòng chấm: 8 ảnh lọt vào được chấm điểm từng yếu tố.
+  const pool = (await visualNeighbours(db, key, look)).filter(r => r.image_url).slice(0, SCREEN_POOL);
+  for (const r of pool) seen.add(r.code.toLowerCase());
+  let finalists = await screenByImage(key, photo, pool, SCREEN_POOL);
+  // Bán kết: còn nhiều hơn 8 ảnh thì cho AI so tiếp giữa các ảnh lọt vòng loại.
+  if (finalists.length > VERIFY_COUNT) finalists = await screenByImage(key, photo, finalists, VERIFY_COUNT);
+  let matches = finalists.length
+    ? await verifyByImage(key, photo, toMatches(finalists.map(r => ({ code: r.code, confidence: 0, reason: '' })), finalists, 'photo'))
+    : [];
+  matches = matches.filter(m => m.confidence > 0);
+  let searched = pool.length;
 
   // Bước 2 — TÊN: ảnh không ra mã >= 70% mới tra theo tên/đặc điểm AI đọc được.
   if (needsWebSearch(matches)) {
