@@ -77,3 +77,14 @@ describe('Kiot AI web references', () => {
     expect(refs[1]).toMatchObject({ url: null, imageUrl: null });
   });
 });
+
+describe('Kiot AI product type first', () => {
+  it('keeps only known product types and maps tea cups to cup words, not vases', async () => {
+    const { parseLook, typeWords } = await import('./match');
+    expect(parseLook('{"type":"chen","names":["Chén trà"]}')?.type).toBe('chen');
+    expect(parseLook('{"type":"không rõ","names":["Chén trà"]}')?.type).toBe('khac');
+    expect(typeWords('chen')).toContain('chén');
+    expect(typeWords('chen')).not.toContain('bình');
+    expect(typeWords('khac')).toEqual([]);
+  });
+});

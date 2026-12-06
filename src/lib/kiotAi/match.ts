@@ -24,7 +24,35 @@ export interface KiotProductRow {
   hits?: number;
 }
 
+/**
+ * Loại món: AI phải chọn đúng 1 loại trước, rồi chỉ tra KiotViet trong loại đó
+ * (lỗi 06/12: chén uống trà bị gợi ý lọ lục bình). Từ đồng nghĩa lấy từ tên hàng KiotViet thật.
+ */
+export const PRODUCT_TYPES: Record<string, { label: string; words: string[] }> = {
+  chen: { label: 'chén/tách/ly uống trà', words: ['chén', 'tách', 'ly', 'cốc', 'ấm chén', 'bộ trà', 'bộ ấm'] },
+  coc: { label: 'cốc/ca/ly', words: ['cốc', 'ca', 'ly', 'tách', 'chén'] },
+  am: { label: 'ấm trà/bộ ấm chén', words: ['ấm', 'bộ ấm', 'ấm chén', 'bộ trà'] },
+  bat: { label: 'bát/tô', words: ['bát', 'tô', 'âu', 'bộ bát'] },
+  dia: { label: 'đĩa', words: ['đĩa', 'điã', 'đĩa treo', 'đĩa sâu'] },
+  bo_do_an: { label: 'bộ đồ ăn', words: ['bộ', 'set', 'sét', 'combo', 'bát', 'đĩa'] },
+  binh_hut_loc: { label: 'bình hút lộc/bình thờ', words: ['bình hút lộc', 'bhl', 'bhtl', 'hút lộc', 'bình'] },
+  binh: { label: 'bình/lọ hoa/lục bình', words: ['bình', 'lọ', 'lục bình', 'bhl'] },
+  lo: { label: 'lọ hoa', words: ['lọ', 'bình', 'lục bình'] },
+  choe_hu: { label: 'choé/hũ/chum/vò/nậm', words: ['chóe', 'choé', 'hũ', 'chum', 'vò', 'nậm', 'lu', 'thố'] },
+  den: { label: 'đèn', words: ['đèn', 'dèn', 'chân đèn'] },
+  tuong: { label: 'tượng/linh vật', words: ['tượng', 'con', 'heo', 'lợn', 'ngựa', 'rồng', 'hạc', 'chó', 'dê', 'phệ', 'ông'] },
+  do_tho: { label: 'đồ thờ (mâm, đỉnh, đôn, ống hương, kỷ)', words: ['mâm', 'đỉnh', 'đôn', 'ống hương', 'bát hương', 'kỷ', 'chân nến', 'đài', 'nậm', 'gác'] },
+  khay: { label: 'khay/mâm', words: ['khay', 'mâm'] },
+  khac: { label: 'khác', words: [] },
+};
+export type ProductType = keyof typeof PRODUCT_TYPES;
+export const productTypeKeys = Object.keys(PRODUCT_TYPES);
+export function typeWords(type: string | undefined | null): string[] {
+  return type && PRODUCT_TYPES[type] ? PRODUCT_TYPES[type].words : [];
+}
+
 export interface PhotoLook {
+  type: string;
   category: string;
   names: string[];
   keywords: string[];
@@ -83,13 +111,15 @@ export function parseJsonObject(raw: string | null | undefined): Record<string, 
 export function parseLook(raw: string | null | undefined): PhotoLook | null {
   const o = parseJsonObject(raw);
   if (!o) return null;
+  const rawType = clean(o.type, 30).toLowerCase();
   const look: PhotoLook = {
+    type: PRODUCT_TYPES[rawType] ? rawType : 'khac',
     category: clean(o.category, 60),
     names: list(o.names, 6),
     keywords: list(o.keywords, 12, 40),
     description: clean(o.description, 300),
   };
-  return look.names.length || look.keywords.length || look.category ? look : null;
+  return look.names.length || look.keywords.length || look.category || look.type !== 'khac' ? look : null;
 }
 
 export function parseWebNames(raw: string | null | undefined): string[] {
