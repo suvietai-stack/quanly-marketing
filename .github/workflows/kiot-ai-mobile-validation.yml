@@ -1,0 +1,41 @@
+name: Kiot AI mobile UI validation
+on:
+  pull_request:
+    paths:
+      - 'src/components/showroom/KiotAiPage.tsx'
+      - 'src/components/showroom/kiotAi.css'
+      - 'src/lib/kiotAi/**'
+      - 'src/routes/showroom_.kiot-ai.tsx'
+      - 'src/routes/showroom.tsx'
+      - 'src/lib/navigation*'
+      - 'src/routeTree.gen.ts'
+      - '.github/workflows/kiot-ai-mobile-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/showroom/KiotAiPage.tsx'
+      - 'src/components/showroom/kiotAi.css'
+      - 'src/lib/kiotAi/**'
+      - 'src/routes/showroom_.kiot-ai.tsx'
+      - 'src/routes/showroom.tsx'
+      - 'src/lib/navigation*'
+      - 'src/routeTree.gen.ts'
+      - '.github/workflows/kiot-ai-mobile-validation.yml'
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.2.19'
+      - run: bun install --frozen-lockfile
+      - name: Verify navigation, upload checks, confidence and demo-data safety
+        run: bunx vitest run src/lib/navigation.test.ts src/lib/kiotAi/contract.test.ts
+      - name: TypeScript
+        run: bunx tsc --noEmit
+      - name: Production build
+        run: bun run build
