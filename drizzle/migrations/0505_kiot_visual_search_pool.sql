@@ -5,14 +5,14 @@ RETURNS TABLE (kiot_id bigint, code text, name text, category_tree text, attribu
                base_price numeric, on_hand numeric, image_url text, hits integer, distance double precision)
 LANGUAGE sql STABLE SECURITY INVOKER
 SET search_path = public, extensions, pg_temp
-SET hnsw.ef_search = 1000
 AS $$
   SELECT k.kiot_id, k.code, k.name, k.category_tree, k.attributes, k.base_price, k.on_hand, k.image_url,
          0 AS hits, (k.visual_embedding <=> p_embedding::extensions.vector(1536)) AS distance
   FROM public.kiot_products k
   WHERE k.visual_embedding IS NOT NULL AND k.is_active AND k.allows_sale
     AND (p_type IS NULL OR k.visual_type = p_type)
-  ORDER BY k.visual_embedding <=> p_embedding::extensions.vector(1536)
+  -- "+ 0" keeps the exact scan: the HNSW index would stop at hnsw.ef_search (40) rows. ~6.5k rows, fast enough.
+  ORDER BY (k.visual_embedding <=> p_embedding::extensions.vector(1536)) + 0
   LIMIT least(greatest(coalesce(p_limit, 30), 1), 300)
 $$;
 
