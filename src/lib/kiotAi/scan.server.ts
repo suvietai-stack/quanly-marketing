@@ -37,11 +37,6 @@ async function callModel(key: string, instructions: string, content: Content[], 
   } finally { clearTimeout(timer); }
 }
 
-const TYPE_LIST = productTypeKeys.map(k => `${k} = ${PRODUCT_TYPES[k].label}`).join('; ');
-/**
- * Quy tắc phân biệt loại món (đúc kết từ cách gọi trong ngành gốm Bát Tràng và tên hàng KiotViet của Sứ Việt).
- * AI phải quan sát các dấu hiệu hình dáng TRƯỚC, rồi mới gọi tên loại.
- */
 async function embed(key: string, text: string): Promise<number[] | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
