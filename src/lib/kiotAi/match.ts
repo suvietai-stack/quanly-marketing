@@ -92,6 +92,11 @@ export interface KiotAiScanResult {
 export const MAX_WEB_REFS = 3;
 /** Below STRONG_MATCH we show only the closest few and the web references. */
 export const WEAK_RESULTS = 3;
+/** Pass 1 shortlists this many codes; pass 2 re-checks up to VERIFY_COUNT of them image-to-image. */
+export const SHORTLIST = 8;
+export const VERIFY_COUNT = 6;
+/** A code with a photo that pass 2 did not look at cannot outrank the ones it confirmed. */
+export const UNVERIFIED_CAP = 50;
 
 const clean = (v: unknown, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const list = (v: unknown, n: number, max = 60) => Array.isArray(v)
@@ -257,6 +262,22 @@ export function mergeMatches(a: KiotAiMatch[], b: KiotAiMatch[]): KiotAiMatch[] 
     if (!cur || m.confidence > cur.confidence) best.set(key, m);
   }
   return [...best.values()].sort((x, y) => y.confidence - x.confidence).slice(0, MAX_RESULTS);
+}
+
+/**
+ * Replace pass-1 scores with the image-only pass-2 verdicts.
+ * Codes with a photo that were not re-checked are capped, so a name guess never beats a real image match.
+ */
+export function applyVerdicts(matches: KiotAiMatch[], verdicts: Verdict[], checked: Set<string>): KiotAiMatch[] {
+  if (!verdicts.length) return matches;
+  const byCode = new Map(verdicts.map(v => [v.code.toLowerCase(), v]));
+  return matches.map(m => {
+    const key = m.code.toLowerCase();
+    const v = byCode.get(key);
+    if (v) return { ...m, confidence: v.confidence, reason: v.reason || m.reason };
+    if (checked.has(key)) return { ...m, confidence: Math.min(m.confidence, 20) };
+    return m.imageUrl ? { ...m, confidence: Math.min(m.confidence, UNVERIFIED_CAP) } : m;
+  }).sort((a, b) => b.confidence - a.confidence);
 }
 
 export function needsWebSearch(matches: KiotAiMatch[]): boolean {
