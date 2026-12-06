@@ -144,7 +144,8 @@ export function KiotAiPage() {
   };
 
   const scanned = phase === 'scanning';
-  const showsImage = !!preview;
+  // The sample scanner always shows the illustration, never implies it matched the user's photo.
+  const showsImage = !!preview && !demoMode;
   const resultReady = phase === 'demo-results';
   return <div className="kiot-ai mx-auto w-full max-w-3xl space-y-4 pb-9 sm:space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
