@@ -1,7 +1,7 @@
 import { BookOpenText, MessageCircleHeart, LayoutDashboard, ListChecks, Building2, Globe, Share2, MapPin, Video, Palette, Camera, BarChart3, Target, Settings, FileText, Radar, ClipboardCheck, PackageSearch, Truck, BanknoteArrowDown, Star, Gift, Wallet, Fingerprint, Trophy, Briefcase, Store, Megaphone, Users, MessageSquare, Package, CalendarDays, type LucideIcon } from 'lucide-react';
 import type { PermissionKey } from '@/lib/auth';
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; adminOnly?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' | 'marketing' };
+export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean; badge?: string; perm?: PermissionKey; anyPerm?: PermissionKey[]; adminOnly?: boolean; adminBypass?: boolean; comingSoon?: boolean; centerPlanArea?: 'distribution' | 'showroom' | 'marketing' };
 export type NavGroup = { label: string; icon?: LucideIcon; items: NavItem[]; comingSoon?: boolean };
 export const navigationGroups: NavGroup[] = [
   { label: "Điều hành", icon: LayoutDashboard, items: [
@@ -34,7 +34,7 @@ export const navigationGroups: NavGroup[] = [
   ] },
   { label: "Showroom", icon: Store, items: [
     { to: "/showroom", label: "Tổng quan Showroom", icon: Store, perm: "showroom.view" },
-    { to: "/showroom/kiot-ai", label: "Kiot AI", icon: PackageSearch, anyPerm: ["showroom.view", "showroom.view_unit", "showroom.view_all"] },
+    { to: "/showroom/kiot-ai", label: "Kiot AI", icon: PackageSearch, anyPerm: ["showroom.view", "showroom.view_unit", "showroom.view_all"], adminBypass: true },
     { to: "/showroom/plans", label: "Kế hoạch", icon: FileText, centerPlanArea: 'showroom' },
     { to: "/showroom/3k", label: "3K Showroom", icon: ClipboardCheck, perm: "showroom.k3.use" },
     { to: "/showroom/shifts", label: "Lịch trực Showroom", icon: CalendarDays, anyPerm: ["showroom.shift.view","showroom.shift.view_all"] },
@@ -109,7 +109,7 @@ export function visibleNavigation(access: NavigationAccess): NavGroup[] {
         (!['photo','marketing_design','order_mockup'].some(f=>can(`order.${f}.view`) || can(`order.${f}.create`)) || ['view','create'].some(action=>can(`order.${it.to==='/design/photo'?'photo':it.to==='/design/marketing'?'marketing_design':'order_mockup'}.${action}`)))) &&
       (!it.perm || can(it.perm)) &&
       (!it.centerPlanArea || isSuperAdmin || access.centerPlanAreas?.[it.centerPlanArea] === true) &&
-      (!it.anyPerm || (isSuperAdmin && it.to.startsWith('/biz')) ||
+      (!it.anyPerm || (isSuperAdmin && (it.to.startsWith('/biz') || it.adminBypass === true)) ||
         (it.to === '/biz/approvals' && access.hasAssignedApprovals) ||
         it.anyPerm.some(can)) &&
       (!it.adminOnly || isSuperAdmin))
