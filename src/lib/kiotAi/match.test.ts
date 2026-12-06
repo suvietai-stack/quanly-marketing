@@ -144,3 +144,11 @@ describe('Kiot AI factor score', () => {
     expect(out[2].reason.startsWith('Khác loại món')).toBe(true);
   });
 });
+
+describe('Kiot AI image screening', () => {
+  it('keeps only shown codes and interleaves each round', async () => {
+    const { parseCodes, interleavePicks } = await import('./match');
+    expect(parseCodes('{"codes":["A","x","B","a","C"]}', new Set(['a', 'b', 'c']), 2)).toEqual(['A', 'B']);
+    expect(interleavePicks([['A', 'B'], ['C'], ['D', 'E', 'F']], 5)).toEqual(['A', 'C', 'D', 'B', 'E']);
+  });
+});

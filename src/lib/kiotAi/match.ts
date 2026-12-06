@@ -94,7 +94,11 @@ export const MAX_WEB_REFS = 3;
 export const WEAK_RESULTS = 3;
 /** Pass 1 shortlists this many codes; pass 2 re-checks up to VERIFY_COUNT of them image-to-image. */
 export const SHORTLIST = 8;
-export const VERIFY_COUNT = 6;
+export const VERIFY_COUNT = 8;
+/** Step 1 looks at this many photos of the same type, SCREEN_CHUNK per AI call. */
+export const SCREEN_POOL = 60;
+export const SCREEN_CHUNK = 20;
+export const SCREEN_PICKS = 4;
 /** A code with a photo that pass 2 did not look at cannot outrank the ones it confirmed. */
 export const UNVERIFIED_CAP = 50;
 
@@ -331,6 +335,37 @@ export function parseFactorVerdicts(raw: string | null | undefined, allowed: Set
     out.push({ code, ...scored });
   }
   return out.sort((a, b) => b.confidence - a.confidence);
+}
+
+/** Codes the AI picked in a screening round, in its order, only from the codes it was shown. */
+export function parseCodes(raw: string | null | undefined, allowed: Set<string>, max: number): string[] {
+  const o = parseJsonObject(raw);
+  const items = Array.isArray(o?.codes) ? o!.codes as unknown[] : [];
+  const out: string[] = [];
+  for (const item of items) {
+    const code = clean(item, 100);
+    const key = code.toLowerCase();
+    if (!code || !allowed.has(key) || out.some(c => c.toLowerCase() === key)) continue;
+    out.push(code);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Interleave each round's picks (1st of every round, then 2nd...), no duplicates. */
+export function interleavePicks(rounds: string[][], limit: number): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; out.length < limit && rounds.some(r => i < r.length); i++) {
+    for (const r of rounds) {
+      const c = r[i];
+      if (!c || seen.has(c.toLowerCase())) continue;
+      seen.add(c.toLowerCase());
+      out.push(c);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
 }
 
 export function needsWebSearch(matches: KiotAiMatch[]): boolean {
