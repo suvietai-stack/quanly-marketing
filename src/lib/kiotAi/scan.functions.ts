@@ -30,3 +30,23 @@ export const searchKiotAiByName = createServerFn({ method: 'POST' })
     const { searchKiotByName } = await import('./scan.server');
     return searchKiotByName(db, data.photo, data.name);
   });
+
+/** Super Admin: lập "dấu vân tay hình ảnh" cho ảnh KiotViet, mỗi lần một lô. */
+export const indexKiotAiVisual = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = context.supabase as unknown as SupabaseClient;
+    const { indexKiotVisualBatch } = await import('./scan.server');
+    const batch = await indexKiotVisualBatch(db, 24);
+    const { data } = await db.rpc('kiot_visual_stats' as never);
+    return { ...batch, stats: (data ?? null) as { with_image: number; indexed: number; failed: number } | null };
+  });
+
+export const kiotAiVisualStats = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = context.supabase as unknown as SupabaseClient;
+    const { data, error } = await db.rpc('kiot_visual_stats' as never);
+    if (error) throw new Error('Chưa đọc được thống kê chỉ mục ảnh.');
+    return data as unknown as { with_image: number; indexed: number; failed: number };
+  });

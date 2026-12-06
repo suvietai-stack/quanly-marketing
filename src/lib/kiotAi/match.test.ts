@@ -88,3 +88,20 @@ describe('Kiot AI product type first', () => {
     expect(typeWords('khac')).toEqual([]);
   });
 });
+
+describe('Kiot AI visual fingerprint', () => {
+  it('describes shape so tea cups and vases land far apart', async () => {
+    const { parseLook, fingerprint } = await import('./match');
+    const look = parseLook('{"type":"chen","shape":{"spout":false,"lid":false,"handle":false,"height_vs_width":"thấp rộng","size":"nhỏ cầm tay"},"category":"Chén trà","keywords":["men lam"],"description":"Chén nhỏ"}')!;
+    const f = fingerprint(look);
+    expect(f).toContain('chén/tách/ly uống trà');
+    expect(f).toContain('không quai');
+    expect(f).toContain('nhỏ cầm tay');
+  });
+  it('sends both visual neighbours and name matches to the judge without duplicates', async () => {
+    const { unionCandidates } = await import('./match');
+    const r = (code: string, img = true) => ({ kiot_id: 1, code, name: code, category_tree: null, attributes: [], base_price: null, on_hand: null, image_url: img ? 'https://x/' + code : null });
+    const out = unionCandidates([r('V1'), r('V2'), r('V3'), r('N1')], [r('n1'), r('N2')], 5);
+    expect(out.map(x => x.code)).toEqual(['V1', 'V2', 'n1', 'V3', 'N2']);
+  });
+});

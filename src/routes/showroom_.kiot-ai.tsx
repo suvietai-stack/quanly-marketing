@@ -21,5 +21,5 @@ function KiotAiRoute() {
       Tài khoản chưa có quyền truy cập Kiot AI. Quyền được kế thừa từ vị trí Showroom trong Cơ cấu tổ chức.
     </div>
   </div>;
-  return <KiotAiPage />;
+  return <KiotAiPage isAdmin={isSuperAdmin} />;
 }
