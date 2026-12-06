@@ -62,7 +62,7 @@ export interface PhotoLook {
 
 export interface Verdict { code: string; confidence: number; reason: string }
 
-export type MatchVia = 'photo' | 'web';
+export type MatchVia = 'photo' | 'name' | 'web';
 
 export interface KiotAiMatch {
   kiotId: number;
@@ -278,6 +278,59 @@ export function applyVerdicts(matches: KiotAiMatch[], verdicts: Verdict[], check
     if (checked.has(key)) return { ...m, confidence: Math.min(m.confidence, 20) };
     return m.imageUrl ? { ...m, confidence: Math.min(m.confidence, UNVERIFIED_CAP) } : m;
   }).sort((a, b) => b.confidence - a.confidence);
+}
+
+/**
+ * % khớp = tổng điểm các yếu tố có trọng số (AI chỉ chấm từng yếu tố 0-10, Base tự cộng).
+ * Ví dụ ấm tử sa: dáng 9, nắp-vòi-quai 8, màu 9, hoa văn 10, cỡ 7 => 27+20+18+15+7 = 87%.
+ */
+export const SCORE_FACTORS = [
+  { key: 'body', label: 'Dáng thân', weight: 30 },
+  { key: 'parts', label: 'Nắp/vòi/quai/miệng', weight: 25 },
+  { key: 'color', label: 'Màu đất/men', weight: 20 },
+  { key: 'pattern', label: 'Hoa văn', weight: 15 },
+  { key: 'size', label: 'Kích cỡ', weight: 10 },
+] as const;
+/** Khác loại món (chén vs lọ, ấm vs bình) thì tối đa chừng này %, dù men giống. */
+export const OTHER_TYPE_CAP = 10;
+
+export function scoreFactors(r: Record<string, unknown>): { confidence: number; reason: string } | null {
+  let total = 0;
+  const parts: string[] = [];
+  for (const f of SCORE_FACTORS) {
+    const n = Number(r[f.key]);
+    if (r[f.key] == null || r[f.key] === '' || !Number.isFinite(n)) return null;
+    const s = Math.max(0, Math.min(10, Math.round(n)));
+    total += (f.weight * s) / 10;
+    parts.push(`${f.label} ${s}/10`);
+  }
+  let confidence = Math.round(total);
+  if (r.same_type === false) {
+    confidence = Math.min(confidence, OTHER_TYPE_CAP);
+    parts.unshift('Khác loại món');
+  }
+  const note = clean(r.note, 140);
+  return { confidence, reason: parts.join(' · ') + (note ? `. ${note}` : '') };
+}
+
+/** Pass 2 verdicts: confidence is computed here from the factor scores, never taken from the AI. */
+export function parseFactorVerdicts(raw: string | null | undefined, allowed: Set<string>): Verdict[] {
+  const o = parseJsonObject(raw);
+  const items = Array.isArray(o?.matches) ? o!.matches as unknown[] : [];
+  const seen = new Set<string>();
+  const out: Verdict[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const code = clean(r.code, 100);
+    const key = code.toLowerCase();
+    if (!code || seen.has(key) || !allowed.has(key)) continue;
+    const scored = scoreFactors(r);
+    if (!scored) continue;
+    seen.add(key);
+    out.push({ code, ...scored });
+  }
+  return out.sort((a, b) => b.confidence - a.confidence);
 }
 
 export function needsWebSearch(matches: KiotAiMatch[]): boolean {
