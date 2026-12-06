@@ -58,6 +58,19 @@ describe('Presentation-only navigation', () => {
     expect(paths(access(['k3hub.biz']))).toContain('/biz/3k-area');
     expect(paths(access(['showroom.k3.use']))).toContain('/showroom/3k');
   });
+  it('exposes Kiot AI in Showroom to assigned staff, not unrelated areas', () => {
+    expect(paths(access(['showroom.view']))).toContain('/showroom/kiot-ai');
+    expect(paths(access(['showroom.view_unit']))).toContain('/showroom/kiot-ai');
+    expect(paths(access(['showroom.view_all']))).toContain('/showroom/kiot-ai');
+    expect(paths(access([], { isSuperAdmin: true }))).toContain('/showroom/kiot-ai');
+    expect(paths(access(['k3hub.biz']))).not.toContain('/showroom/kiot-ai');
+    expect(paths(access())).not.toContain('/showroom/kiot-ai');
+    const groups = visibleNavigation(access(['showroom.view']));
+    expect(groups.find(g => g.label === 'Showroom')?.items.map(i => i.to)).toContain('/showroom/kiot-ai');
+    expect(searchLauncher(groups, 'Kiot AI').map(i => i.to)).toContain('/showroom/kiot-ai');
+    expect(activeNavigationPath(groups, '/showroom/kiot-ai')).toBe('/showroom/kiot-ai');
+    expect(mobilePage(groups, '/showroom/kiot-ai').area).toBe('Showroom');
+  });
   it('keeps all navigation areas in the mandated order', () => {
     expect(navigationGroups.map(g => g.label)).toEqual(['Điều hành','Trung tâm hội thoại','Kinh doanh','Phân Phối','Showroom','Marketing','Thiết Kế','Mua Hàng & Giao Vận','Kế Toán & Tài Chính','Hành Chính & Nhân Sự','Sao Sứ Việt','Hệ thống']);
   });

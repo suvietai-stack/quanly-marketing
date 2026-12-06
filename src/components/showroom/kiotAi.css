@@ -1,0 +1,67 @@
+/* Kiot AI – local scanner animation only. No device camera stream and no uploaded image. */
+.kiot-ai {
+  min-width: 0;
+}
+.kiot-ai-viewfinder {
+  isolation: isolate;
+}
+.kiot-ai-corner {
+  position: absolute;
+  z-index: 3;
+  width: 23px;
+  height: 23px;
+  border-color: rgb(125 211 252 / .92);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.kiot-ai-scan-line {
+  position: absolute;
+  z-index: 2;
+  top: 4%;
+  left: 8%;
+  width: 84%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #88e0ff 18%, #dcfbff 50%, #88e0ff 82%, transparent);
+  box-shadow: 0 0 12px 3px rgb(56 189 248 / .75), 0 0 36px 10px rgb(56 189 248 / .25);
+  animation: kiot-ai-sweep 1.25s ease-in-out infinite alternate;
+}
+.kiot-ai-scan-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, transparent 0%, rgb(56 189 248 / .1) 42%, transparent 65%);
+  opacity: .6;
+  pointer-events: none;
+}
+.kiot-ai-progress {
+  width: 0;
+  animation: kiot-ai-progress 2.2s linear both;
+}
+.kiot-ai-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7dd3fc;
+  box-shadow: 0 0 0 4px rgb(125 211 252 / .15);
+  animation: kiot-ai-breathe 1s ease-in-out infinite alternate;
+}
+@keyframes kiot-ai-sweep {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(min(32vw, 220px)); }
+}
+@keyframes kiot-ai-progress {
+  to { width: 100%; }
+}
+@keyframes kiot-ai-breathe {
+  to { opacity: .4; transform: scale(.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kiot-ai-scan-line,
+  .kiot-ai-progress,
+  .kiot-ai-pulse-dot {
+    animation: none;
+  }
+  .kiot-ai-progress { width: 65%; }
+  .kiot-ai-scan-line { top: 52%; }
+}

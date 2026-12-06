@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, CalendarDays, ClipboardList, RefreshCw, ShieldCheck, Store, Users } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardList, PackageSearch, RefreshCw, ShieldCheck, Store, Users } from 'lucide-react';
 import { useCurrentUser } from '@/lib/auth';
 import { PageHeader } from '@/components/AppShell';
 import { Button } from '@/components/ui/button';
@@ -49,10 +49,20 @@ function ShowroomPage() {
       {canUseK3 && <Button asChild size="sm"><Link to="/showroom/3k">
         <ClipboardList className="mr-2 h-4 w-4" />Mở 3K Showroom
       </Link></Button>}
+      <Button asChild size="sm" className="gap-1.5"><Link to="/showroom/kiot-ai">
+        <PackageSearch className="h-4 w-4" />Kiot AI
+      </Link></Button>
       <Button variant="outline" size="sm" onClick={() => query.refetch()} disabled={query.isFetching}>
         <RefreshCw className={`mr-2 h-4 w-4 ${query.isFetching ? 'animate-spin' : ''}`} />Làm mới
       </Button>
     </div>
+
+    <Link to="/showroom/kiot-ai" className="group flex min-h-[92px] items-center gap-4 rounded-2xl border border-primary/15 bg-gradient-to-r from-primary/10 via-card to-card p-4 transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-primary">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground"><PackageSearch className="h-6 w-6" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-base font-bold">Kiot AI · Quét ảnh tìm sản phẩm</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">Dùng camera điện thoại để xem giao diện tìm mã hàng và gợi ý mẫu tương tự.</span></span>
+      <span className="text-xl font-light text-primary" aria-hidden="true">›</span>
+    </Link>
 
     {query.isPending && <div role="status" className="rounded-xl border bg-card p-8 text-muted-foreground">
       Đang tải dữ liệu Showroom từ Cơ cấu tổ chức…
