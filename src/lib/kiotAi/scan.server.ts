@@ -202,7 +202,7 @@ export async function indexKiotVisualBatch(db: SupabaseClient, size = 24): Promi
       }
     }
   }
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 15 }, worker));
   if (out.length) {
     const { error: saveError } = await db.rpc('kiot_visual_save' as never, { p_rows: out } as never);
     if (saveError) throw new Error('Chưa lưu được chỉ mục ảnh.');

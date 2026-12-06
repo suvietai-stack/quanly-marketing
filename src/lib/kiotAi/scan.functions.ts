@@ -37,7 +37,7 @@ export const indexKiotAiVisual = createServerFn({ method: 'POST' })
   .handler(async ({ context }) => {
     const db = context.supabase as unknown as SupabaseClient;
     const { indexKiotVisualBatch } = await import('./scan.server');
-    const batch = await indexKiotVisualBatch(db, 24);
+    const batch = await indexKiotVisualBatch(db, 60);
     const { data } = await db.rpc('kiot_visual_stats' as never);
     return { ...batch, stats: (data ?? null) as { with_image: number; indexed: number; failed: number } | null };
   });
