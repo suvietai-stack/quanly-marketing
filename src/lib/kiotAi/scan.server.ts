@@ -160,7 +160,7 @@ Bỏ qua nền, tay, góc chụp, ánh sáng, ảnh studio hay ảnh điện tho
 Chỉ trả về JSON: {"codes":["mã"]}`;
 
 /** Bước 1 vòng loại: AI nhìn thẳng từng nhóm 20 ảnh cùng loại, chọn ra ảnh giống nhất. */
-async function screenByImage(key: string, photo: string, rows: KiotProductRow[]): Promise<KiotProductRow[]> {
+async function screenByImage(key: string, photo: string, rows: KiotProductRow[], limit: number): Promise<KiotProductRow[]> {
   const chunks: KiotProductRow[][] = [];
   for (let i = 0; i < rows.length; i += SCREEN_CHUNK) chunks.push(rows.slice(i, i + SCREEN_CHUNK));
   const rounds = await Promise.all(chunks.map(async chunk => {
@@ -176,7 +176,7 @@ async function screenByImage(key: string, photo: string, rows: KiotProductRow[])
     return res?.ok ? parseCodes(res.text, new Set(chunk.map(r => r.code.toLowerCase())), SCREEN_PICKS) : [];
   }));
   const byCode = new Map(rows.map(r => [r.code.toLowerCase(), r]));
-  return interleavePicks(rounds, VERIFY_COUNT).map(c => byCode.get(c.toLowerCase())!).filter(Boolean);
+  return interleavePicks(rounds, limit).map(c => byCode.get(c.toLowerCase())!).filter(Boolean);
 }
 
 async function webLookup(key: string, photo: string): Promise<{ names: string[]; refs: WebRef[] }> {
@@ -264,10 +264,12 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
     rows.length ? verifyByImage(key, photo, await judge(key, photo, rows, via, showNames)) : [];
 
   // Bước 1 — ẢNH: chỉ mã có ảnh, lấy theo dấu vân tay hình ảnh; AI không được xem tên hàng.
-  // Vòng loại: AI nhìn thẳng tới 60 ảnh cùng loại; vòng chấm: 8 ảnh lọt vào được chấm điểm từng yếu tố.
+  // Vòng loại: AI nhìn thẳng tới 240 ảnh cùng loại; vòng chấm: 8 ảnh lọt vào được chấm điểm từng yếu tố.
   const pool = (await visualNeighbours(db, key, look)).filter(r => r.image_url).slice(0, SCREEN_POOL);
   for (const r of pool) seen.add(r.code.toLowerCase());
-  const finalists = await screenByImage(key, photo, pool);
+  let finalists = await screenByImage(key, photo, pool, SCREEN_POOL);
+  // Bán kết: còn nhiều hơn 8 ảnh thì cho AI so tiếp giữa các ảnh lọt vòng loại.
+  if (finalists.length > VERIFY_COUNT) finalists = await screenByImage(key, photo, finalists, VERIFY_COUNT);
   let matches = finalists.length
     ? await verifyByImage(key, photo, toMatches(finalists.map(r => ({ code: r.code, confidence: 0, reason: '' })), finalists, 'photo'))
     : [];
