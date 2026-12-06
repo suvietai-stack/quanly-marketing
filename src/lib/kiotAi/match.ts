@@ -98,7 +98,7 @@ export const VERIFY_COUNT = 8;
 /** Step 1 looks at this many photos of the same type, SCREEN_CHUNK per AI call. */
 export const SCREEN_POOL = 240;
 export const SCREEN_CHUNK = 24;
-export const SCREEN_PICKS = 4;
+export const SCREEN_PICKS = 5;
 /** A code with a photo that pass 2 did not look at cannot outrank the ones it confirmed. */
 export const UNVERIFIED_CAP = 50;
 
