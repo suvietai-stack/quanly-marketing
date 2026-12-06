@@ -24,7 +24,36 @@ export interface KiotProductRow {
   hits?: number;
 }
 
+/**
+ * Loại món: AI phải chọn đúng 1 loại trước, rồi chỉ tra KiotViet trong loại đó
+ * (lỗi 06/12: chén uống trà bị gợi ý lọ lục bình). Từ đồng nghĩa lấy từ tên hàng KiotViet thật.
+ */
+export const PRODUCT_TYPES: Record<string, { label: string; words: string[] }> = {
+  chen: { label: 'chén/tách/ly uống trà', words: ['chén', 'tách', 'ly', 'cốc', 'ấm chén', 'bộ trà', 'bộ ấm'] },
+  coc: { label: 'cốc/ca/ly', words: ['cốc', 'ca', 'ly', 'tách', 'chén'] },
+  am: { label: 'ấm trà/bộ ấm chén', words: ['ấm', 'bộ ấm', 'ấm chén', 'bộ trà'] },
+  bat: { label: 'bát/tô', words: ['bát', 'tô', 'âu', 'bộ bát'] },
+  dia: { label: 'đĩa', words: ['đĩa', 'điã', 'đĩa treo', 'đĩa sâu'] },
+  bo_do_an: { label: 'bộ đồ ăn', words: ['bộ', 'set', 'sét', 'combo', 'bát', 'đĩa'] },
+  binh_hut_loc: { label: 'bình hút lộc/bình thờ', words: ['bình hút lộc', 'bhl', 'bhtl', 'hút lộc', 'bình'] },
+  binh: { label: 'bình/lọ hoa/lục bình', words: ['bình', 'lọ', 'lục bình', 'bhl'] },
+  lo: { label: 'lọ hoa', words: ['lọ', 'bình', 'lục bình'] },
+  choe_hu: { label: 'choé/hũ/chum/vò/nậm', words: ['chóe', 'choé', 'hũ', 'chum', 'vò', 'nậm', 'lu', 'thố'] },
+  den: { label: 'đèn', words: ['đèn', 'dèn', 'chân đèn'] },
+  tuong: { label: 'tượng/linh vật', words: ['tượng', 'con', 'heo', 'lợn', 'ngựa', 'rồng', 'hạc', 'chó', 'dê', 'phệ', 'ông'] },
+  do_tho: { label: 'đồ thờ (mâm, đỉnh, đôn, ống hương, kỷ)', words: ['mâm', 'đỉnh', 'đôn', 'ống hương', 'bát hương', 'kỷ', 'chân nến', 'đài', 'nậm', 'gác'] },
+  khay: { label: 'khay/mâm', words: ['khay', 'mâm'] },
+  khac: { label: 'khác', words: [] },
+};
+export type ProductType = keyof typeof PRODUCT_TYPES;
+export const productTypeKeys = Object.keys(PRODUCT_TYPES);
+export function typeWords(type: string | undefined | null): string[] {
+  return type && PRODUCT_TYPES[type] ? PRODUCT_TYPES[type].words : [];
+}
+
 export interface PhotoLook {
+  type: string;
+  shape: string;
   category: string;
   names: string[];
   keywords: string[];
@@ -63,6 +92,11 @@ export interface KiotAiScanResult {
 export const MAX_WEB_REFS = 3;
 /** Below STRONG_MATCH we show only the closest few and the web references. */
 export const WEAK_RESULTS = 3;
+/** Pass 1 shortlists this many codes; pass 2 re-checks up to VERIFY_COUNT of them image-to-image. */
+export const SHORTLIST = 8;
+export const VERIFY_COUNT = 6;
+/** A code with a photo that pass 2 did not look at cannot outrank the ones it confirmed. */
+export const UNVERIFIED_CAP = 50;
 
 const clean = (v: unknown, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const list = (v: unknown, n: number, max = 60) => Array.isArray(v)
@@ -83,13 +117,53 @@ export function parseJsonObject(raw: string | null | undefined): Record<string, 
 export function parseLook(raw: string | null | undefined): PhotoLook | null {
   const o = parseJsonObject(raw);
   if (!o) return null;
+  const rawType = clean(o.type, 30).toLowerCase();
   const look: PhotoLook = {
+    type: PRODUCT_TYPES[rawType] ? rawType : 'khac',
+    shape: describeShape(o.shape),
     category: clean(o.category, 60),
     names: list(o.names, 6),
     keywords: list(o.keywords, 12, 40),
     description: clean(o.description, 300),
   };
-  return look.names.length || look.keywords.length || look.category ? look : null;
+  return look.names.length || look.keywords.length || look.category || look.type !== 'khac' ? look : null;
+}
+
+function describeShape(v: unknown): string {
+  if (!v || typeof v !== 'object') return '';
+  const o = v as Record<string, unknown>;
+  const parts = [
+    o.spout === true ? 'có vòi' : o.spout === false ? 'không vòi' : '',
+    o.lid === true ? 'có nắp' : o.lid === false ? 'không nắp' : '',
+    o.handle === true ? 'có quai' : o.handle === false ? 'không quai' : '',
+    clean(o.height_vs_width, 20), clean(o.size, 20),
+  ];
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Text "fingerprint" of what an image looks like; the same recipe for shop photos and KiotViet photos. */
+export function fingerprint(look: PhotoLook): string {
+  const type = PRODUCT_TYPES[look.type]?.label ?? look.type;
+  return [`Loại: ${type}`, look.shape && `Dáng: ${look.shape}`, look.category && `Tên loại: ${look.category}`,
+    look.keywords.length ? `Đặc điểm: ${look.keywords.join(', ')}` : '', look.description && `Mô tả: ${look.description}`]
+    .filter(Boolean).join('. ').slice(0, 1500);
+}
+
+/** Visual neighbours first (they were found by image), then name-search rows, no duplicates. */
+export function unionCandidates(visual: KiotProductRow[], byName: KiotProductRow[], limit: number): KiotProductRow[] {
+  const seen = new Set<string>();
+  const out: KiotProductRow[] = [];
+  const vis = visual.filter(r => r.image_url);
+  const named = pickCandidates(byName, limit);
+  const take = (r: KiotProductRow) => { const k = r.code.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(r); } };
+  // Interleave: 2 visual, 1 by name, so both sources reach the AI judge.
+  let i = 0, j = 0;
+  while (out.length < limit && (i < vis.length || j < named.length)) {
+    if (i < vis.length) take(vis[i++]);
+    if (i < vis.length && out.length < limit) take(vis[i++]);
+    if (j < named.length && out.length < limit) take(named[j++]);
+  }
+  return out.slice(0, limit);
 }
 
 export function parseWebNames(raw: string | null | undefined): string[] {
@@ -188,6 +262,22 @@ export function mergeMatches(a: KiotAiMatch[], b: KiotAiMatch[]): KiotAiMatch[] 
     if (!cur || m.confidence > cur.confidence) best.set(key, m);
   }
   return [...best.values()].sort((x, y) => y.confidence - x.confidence).slice(0, MAX_RESULTS);
+}
+
+/**
+ * Replace pass-1 scores with the image-only pass-2 verdicts.
+ * Codes with a photo that were not re-checked are capped, so a name guess never beats a real image match.
+ */
+export function applyVerdicts(matches: KiotAiMatch[], verdicts: Verdict[], checked: Set<string>): KiotAiMatch[] {
+  if (!verdicts.length) return matches;
+  const byCode = new Map(verdicts.map(v => [v.code.toLowerCase(), v]));
+  return matches.map(m => {
+    const key = m.code.toLowerCase();
+    const v = byCode.get(key);
+    if (v) return { ...m, confidence: v.confidence, reason: v.reason || m.reason };
+    if (checked.has(key)) return { ...m, confidence: Math.min(m.confidence, 20) };
+    return m.imageUrl ? { ...m, confidence: Math.min(m.confidence, UNVERIFIED_CAP) } : m;
+  }).sort((a, b) => b.confidence - a.confidence);
 }
 
 export function needsWebSearch(matches: KiotAiMatch[]): boolean {

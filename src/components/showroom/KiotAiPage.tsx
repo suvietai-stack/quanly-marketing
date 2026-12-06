@@ -6,7 +6,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { cn } from '@/lib/utils';
 import { confidenceBand, confidenceLabel, isPreviewImage } from '@/lib/kiotAi/contract';
 import { STRONG_MATCH, WEAK_RESULTS, type KiotAiMatch, type KiotAiScanResult, type WebRef } from '@/lib/kiotAi/match';
-import { scanKiotAi, searchKiotAiByName } from '@/lib/kiotAi/scan.functions';
+import { indexKiotAiVisual, kiotAiVisualStats, scanKiotAi, searchKiotAiByName } from '@/lib/kiotAi/scan.functions';
 import './kiotAi.css';
 
 const MB = 12;
@@ -75,6 +75,42 @@ function MatchCard({ match, index, onOpen }: { match: KiotAiMatch; index: number
 }
 
 type Phase = 'idle' | 'ready' | 'scanning' | 'results';
+type VisualStats = { with_image: number; indexed: number; failed: number };
+
+/** Super Admin: lập "dấu vân tay hình ảnh" cho toàn bộ ảnh KiotViet để quét so được bằng ảnh. */
+function VisualIndexCard() {
+  const statsFn = useServerFn(kiotAiVisualStats);
+  const indexFn = useServerFn(indexKiotAiVisual);
+  const [stats, setStats] = useState<VisualStats | null>(null);
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const stop = useRef(false);
+  useEffect(() => { statsFn().then(v => setStats(v as VisualStats)).catch(() => undefined); return () => { stop.current = true; }; }, [statsFn]);
+  const run = async () => {
+    stop.current = false;
+    setRunning(true);
+    setMsg(null);
+    try {
+      for (let round = 0; round < 400 && !stop.current; round++) {
+        const r = await indexFn() as { processed: number; remaining: boolean; stats: VisualStats | null };
+        if (r.stats) setStats(r.stats);
+        if (!r.remaining || r.processed === 0) break;
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Lập chỉ mục bị dừng.');
+    } finally { setRunning(false); }
+  };
+  if (!stats) return null;
+  const done = stats.indexed >= stats.with_image;
+  return <div className="space-y-2 rounded-xl border bg-card p-3 text-sm">
+    <p className="font-semibold">Chỉ mục ảnh KiotViet: {stats.indexed.toLocaleString('vi-VN')}/{stats.with_image.toLocaleString('vi-VN')}</p>
+    <p className="text-xs text-muted-foreground">AI xem từng ảnh sản phẩm một lần để khi quét, Kiot AI tìm được ảnh giống nhất trong toàn bộ kho.{stats.failed ? ` ${stats.failed} ảnh lỗi sẽ thử lại sau.` : ''}</p>
+    {msg && <p role="alert" className="text-xs text-destructive">{msg}</p>}
+    {!done && (running
+      ? <Button variant="outline" className="h-10 w-full" onClick={() => { stop.current = true; }}>Đang lập chỉ mục… bấm để tạm dừng (giữ trang mở)</Button>
+      : <Button variant="outline" className="h-10 w-full" onClick={run}>Lập chỉ mục ảnh</Button>)}
+  </div>;
+}
 type ByName = { name: string; loading: boolean; matches: KiotAiMatch[]; error: string | null };
 
 function WebRefCard({ item, active, onPick }: { item: WebRef; active: boolean; onPick: () => void }) {
@@ -98,7 +134,7 @@ function WebRefCard({ item, active, onPick }: { item: WebRef; active: boolean; o
  * Mobile first: chụp ảnh → AI đọc ảnh → tra hàng KiotViet trên Base → AI so ảnh từng mã;
  * không đủ chắc thì AI tìm tên gọi trên web rồi tra lại. Kết quả là mã KiotViet thật kèm % khớp.
  */
-export function KiotAiPage() {
+export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const scan = useServerFn(scanKiotAi);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -254,6 +290,7 @@ export function KiotAiPage() {
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><p>{error}</p>
       </div>}
       {phase === 'idle' && <p className="px-1 text-center text-xs leading-relaxed text-muted-foreground">Chụp rõ hình dáng, hoa văn và đủ ánh sáng.</p>}
+      {phase === 'idle' && isAdmin && <VisualIndexCard />}
     </section>}
 
     {phase === 'results' && result && <section aria-live="polite" className="space-y-3">

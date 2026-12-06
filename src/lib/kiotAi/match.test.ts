@@ -77,3 +77,53 @@ describe('Kiot AI web references', () => {
     expect(refs[1]).toMatchObject({ url: null, imageUrl: null });
   });
 });
+
+describe('Kiot AI product type first', () => {
+  it('keeps only known product types and maps tea cups to cup words, not vases', async () => {
+    const { parseLook, typeWords } = await import('./match');
+    expect(parseLook('{"type":"chen","names":["Chén trà"]}')?.type).toBe('chen');
+    expect(parseLook('{"type":"không rõ","names":["Chén trà"]}')?.type).toBe('khac');
+    expect(typeWords('chen')).toContain('chén');
+    expect(typeWords('chen')).not.toContain('bình');
+    expect(typeWords('khac')).toEqual([]);
+  });
+});
+
+describe('Kiot AI visual fingerprint', () => {
+  it('describes shape so tea cups and vases land far apart', async () => {
+    const { parseLook, fingerprint } = await import('./match');
+    const look = parseLook('{"type":"chen","shape":{"spout":false,"lid":false,"handle":false,"height_vs_width":"thấp rộng","size":"nhỏ cầm tay"},"category":"Chén trà","keywords":["men lam"],"description":"Chén nhỏ"}')!;
+    const f = fingerprint(look);
+    expect(f).toContain('chén/tách/ly uống trà');
+    expect(f).toContain('không quai');
+    expect(f).toContain('nhỏ cầm tay');
+  });
+  it('sends both visual neighbours and name matches to the judge without duplicates', async () => {
+    const { unionCandidates } = await import('./match');
+    const r = (code: string, img = true) => ({ kiot_id: 1, code, name: code, category_tree: null, attributes: [], base_price: null, on_hand: null, image_url: img ? 'https://x/' + code : null });
+    const out = unionCandidates([r('V1'), r('V2'), r('V3'), r('N1')], [r('n1'), r('N2')], 5);
+    expect(out.map(x => x.code)).toEqual(['V1', 'V2', 'n1', 'V3', 'N2']);
+  });
+});
+
+describe('Kiot AI image-only re-check', () => {
+  it('lets the real image match overtake a pass-1 name guess', async () => {
+    const { applyVerdicts, toMatches } = await import('./match');
+    const rows = [row('ALQC'), row('ATT'), row('ALTL'), row('NOIMG', false), row('LATE')];
+    const pass1 = toMatches([
+      { code: 'ALQC', confidence: 95, reason: '' }, { code: 'ALTL', confidence: 85, reason: '' },
+      { code: 'LATE', confidence: 80, reason: '' }, { code: 'ATT', confidence: 60, reason: '' },
+      { code: 'NOIMG', confidence: 55, reason: '' },
+    ], rows, 'photo');
+    const checked = new Set(['alqc', 'altl', 'att']);
+    const out = applyVerdicts(pass1, [
+      { code: 'ATT', confidence: 92, reason: 'cùng núm nắp, vòi' }, { code: 'ALQC', confidence: 45, reason: 'thân quả chuông' },
+    ], checked);
+    expect(out.map(m => [m.code, m.confidence])).toEqual([['ATT', 92], ['NOIMG', 55], ['LATE', 50], ['ALQC', 45], ['ALTL', 20]]);
+  });
+  it('keeps pass-1 scores when the re-check returns nothing', async () => {
+    const { applyVerdicts, toMatches } = await import('./match');
+    const pass1 = toMatches([{ code: 'A', confidence: 80, reason: '' }], [row('A')], 'photo');
+    expect(applyVerdicts(pass1, [], new Set(['a']))).toEqual(pass1);
+  });
+});
