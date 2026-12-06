@@ -1,0 +1,170 @@
+/**
+ * Kiot AI matching rules (owner decision 2026-12-06):
+ * 1. Input is only a photo.
+ * 2. AI reads the photo, we look up KiotViet products (kiot_products) and AI
+ *    compares the photo with each candidate's own KiotViet photo/name.
+ * 3. If nothing is a confident match, AI searches the web (Google-like) for
+ *    what people usually call the item, we look up KiotViet again with those
+ *    names, and AI compares again.
+ * 4. Results are real KiotViet codes with a match percentage.
+ */
+
+export const STRONG_MATCH = 70;
+export const MAX_RESULTS = 5;
+
+export interface KiotProductRow {
+  kiot_id: number;
+  code: string;
+  name: string;
+  category_tree: string | null;
+  attributes: string[] | null;
+  base_price: number | null;
+  on_hand: number | null;
+  image_url: string | null;
+  hits?: number;
+}
+
+export interface PhotoLook {
+  category: string;
+  names: string[];
+  keywords: string[];
+  description: string;
+}
+
+export interface Verdict { code: string; confidence: number; reason: string }
+
+export type MatchVia = 'photo' | 'web';
+
+export interface KiotAiMatch {
+  kiotId: number;
+  code: string;
+  name: string;
+  category: string | null;
+  imageUrl: string | null;
+  price: number | null;
+  onHand: number | null;
+  confidence: number;
+  reason: string;
+  via: MatchVia;
+}
+
+export interface KiotAiScanResult {
+  look: PhotoLook;
+  matches: KiotAiMatch[];
+  usedWeb: boolean;
+  webNames: string[];
+  searched: number;
+}
+
+const clean = (v: unknown, max = 80) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+const list = (v: unknown, n: number, max = 60) => Array.isArray(v)
+  ? [...new Set(v.map(x => clean(x, max)).filter(x => x.length >= 2))].slice(0, n) : [];
+
+/** Tolerant parse of a JSON object the model returned (may be wrapped in ``` fences). */
+export function parseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw) return null;
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const value = JSON.parse(raw.slice(start, end + 1));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+export function parseLook(raw: string | null | undefined): PhotoLook | null {
+  const o = parseJsonObject(raw);
+  if (!o) return null;
+  const look: PhotoLook = {
+    category: clean(o.category, 60),
+    names: list(o.names, 6),
+    keywords: list(o.keywords, 12, 40),
+    description: clean(o.description, 300),
+  };
+  return look.names.length || look.keywords.length || look.category ? look : null;
+}
+
+export function parseWebNames(raw: string | null | undefined): string[] {
+  const o = parseJsonObject(raw);
+  if (!o) return [];
+  return [...list(o.names, 6), ...list(o.keywords, 8, 40)].slice(0, 12);
+}
+
+export function clampConfidence(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+/** Only codes the AI was actually shown are accepted; unknown codes are dropped. */
+export function parseVerdicts(raw: string | null | undefined, allowed: Set<string>): Verdict[] {
+  const o = parseJsonObject(raw);
+  const items = Array.isArray(o?.matches) ? o!.matches as unknown[] : [];
+  const seen = new Set<string>();
+  const out: Verdict[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const code = clean(r.code, 100);
+    const key = code.toLowerCase();
+    if (!code || seen.has(key) || !allowed.has(key)) continue;
+    seen.add(key);
+    out.push({ code, confidence: clampConfidence(r.confidence), reason: clean(r.reason, 240) });
+  }
+  return out.sort((a, b) => b.confidence - a.confidence);
+}
+
+/** Search terms for kiot_products_search: names first (most specific), then keywords. */
+export function searchTerms(...groups: string[][]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const g of groups) for (const t of g) {
+    const term = clean(t, 40);
+    const key = term.toLowerCase();
+    if (term.length >= 2 && !seen.has(key)) { seen.add(key); out.push(term); }
+  }
+  return out.slice(0, 30);
+}
+
+/** Pick candidates to show the AI: prefer rows with a KiotViet photo, keep order (best hits first). */
+export function pickCandidates(rows: KiotProductRow[], limit: number, exclude: Set<string> = new Set()): KiotProductRow[] {
+  const fresh = rows.filter(r => !exclude.has(r.code.toLowerCase()));
+  const withImg = fresh.filter(r => r.image_url);
+  const noImg = fresh.filter(r => !r.image_url);
+  return [...withImg, ...noImg].slice(0, limit);
+}
+
+export function toMatches(verdicts: Verdict[], rows: KiotProductRow[], via: MatchVia): KiotAiMatch[] {
+  const byCode = new Map(rows.map(r => [r.code.toLowerCase(), r]));
+  return verdicts.flatMap(v => {
+    const r = byCode.get(v.code.toLowerCase());
+    if (!r) return [];
+    return [{
+      kiotId: r.kiot_id, code: r.code, name: r.name,
+      category: r.category_tree?.split('>>').pop()?.trim() || null,
+      imageUrl: r.image_url, price: r.base_price == null ? null : Number(r.base_price),
+      onHand: r.on_hand == null ? null : Number(r.on_hand),
+      confidence: v.confidence, reason: v.reason, via,
+    }];
+  });
+}
+
+/** Merge two rounds, keep the higher score per code, best first. */
+export function mergeMatches(a: KiotAiMatch[], b: KiotAiMatch[]): KiotAiMatch[] {
+  const best = new Map<string, KiotAiMatch>();
+  for (const m of [...a, ...b]) {
+    const key = m.code.toLowerCase();
+    const cur = best.get(key);
+    if (!cur || m.confidence > cur.confidence) best.set(key, m);
+  }
+  return [...best.values()].sort((x, y) => y.confidence - x.confidence).slice(0, MAX_RESULTS);
+}
+
+export function needsWebSearch(matches: KiotAiMatch[]): boolean {
+  return !matches.length || matches[0].confidence < STRONG_MATCH;
+}
+
+/** Client-side guard for the photo we send: small JPEG data URL. */
+export function isScanPhoto(dataUrl: string): boolean {
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) && dataUrl.length <= 4_500_000;
+}
