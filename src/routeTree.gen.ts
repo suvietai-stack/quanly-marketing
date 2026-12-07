@@ -72,7 +72,6 @@ import { Route as SaoEarnRouteImport } from './routes/sao.earn'
 import { Route as SaoLeaderboardRouteImport } from './routes/sao.leaderboard'
 import { Route as SaoShopRouteImport } from './routes/sao.shop'
 import { Route as Showroom3kRouteImport } from './routes/showroom_.3k'
-import { Route as ShowroomKiotAiRouteImport } from './routes/showroom_.kiot-ai'
 import { Route as ShowroomPlansRouteImport } from './routes/showroom_.plans'
 import { Route as ShowroomShiftsRouteImport } from './routes/showroom_.shifts'
 import { Route as ShowroomSuppliersRouteImport } from './routes/showroom_.suppliers'
@@ -416,11 +415,6 @@ const Showroom3kRoute = Showroom3kRouteImport.update({
   path: '/showroom/3k',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ShowroomKiotAiRoute = ShowroomKiotAiRouteImport.update({
-  id: '/showroom_/kiot-ai',
-  path: '/showroom/kiot-ai',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ShowroomPlansRoute = ShowroomPlansRouteImport.update({
   id: '/showroom_/plans',
   path: '/showroom/plans',
@@ -625,7 +619,6 @@ export interface FileRoutesByFullPath {
   '/sao/shop': typeof SaoShopRoute
 
   '/showroom/3k': typeof Showroom3kRoute
-  '/showroom/kiot-ai': typeof ShowroomKiotAiRoute
   '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
   '/showroom/suppliers': typeof ShowroomSuppliersRoute
@@ -722,7 +715,6 @@ export interface FileRoutesByTo {
   '/sao/shop': typeof SaoShopRoute
 
   '/showroom/3k': typeof Showroom3kRoute
-  '/showroom/kiot-ai': typeof ShowroomKiotAiRoute
   '/showroom/plans': typeof ShowroomPlansRoute
   '/showroom/shifts': typeof ShowroomShiftsRoute
   '/showroom/suppliers': typeof ShowroomSuppliersRoute
@@ -820,7 +812,6 @@ export interface FileRoutesById {
   '/sao/shop': typeof SaoShopRoute
 
   '/showroom_/3k': typeof Showroom3kRoute
-  '/showroom_/kiot-ai': typeof ShowroomKiotAiRoute
   '/showroom_/plans': typeof ShowroomPlansRoute
   '/showroom_/shifts': typeof ShowroomShiftsRoute
   '/showroom_/suppliers': typeof ShowroomSuppliersRoute
@@ -919,7 +910,6 @@ export interface FileRouteTypes {
     | '/sao/shop'
 
     | '/showroom/3k'
-    | '/showroom/kiot-ai'
     | '/showroom/plans'
     | '/showroom/shifts'
     | '/showroom/suppliers'
@@ -1016,7 +1006,6 @@ export interface FileRouteTypes {
     | '/sao/shop'
 
     | '/showroom/3k'
-    | '/showroom/kiot-ai'
     | '/showroom/plans'
     | '/showroom/shifts'
     | '/showroom/suppliers'
@@ -1113,7 +1102,6 @@ export interface FileRouteTypes {
     | '/sao/shop'
 
     | '/showroom_/3k'
-    | '/showroom_/kiot-ai'
     | '/showroom_/plans'
     | '/showroom_/shifts'
     | '/showroom_/suppliers'
@@ -1211,7 +1199,6 @@ export interface RootRouteChildren {
   SaoShopRoute: typeof SaoShopRoute
 
   Showroom3kRoute: typeof Showroom3kRoute
-  ShowroomKiotAiRoute: typeof ShowroomKiotAiRoute
   ShowroomPlansRoute: typeof ShowroomPlansRoute
   ShowroomShiftsRoute: typeof ShowroomShiftsRoute
   ShowroomSuppliersRoute: typeof ShowroomSuppliersRoute
@@ -1694,13 +1681,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Showroom3kRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/showroom_/kiot-ai': {
-      id: '/showroom_/kiot-ai'
-      path: '/showroom/kiot-ai'
-      fullPath: '/showroom/kiot-ai'
-      preLoaderRoute: typeof ShowroomKiotAiRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/showroom_/plans': {
       id: '/showroom_/plans'
       path: '/showroom/plans'
@@ -1955,7 +1935,6 @@ const rootRouteChildren: RootRouteChildren = {
   SaoShopRoute: SaoShopRoute,
 
   Showroom3kRoute: Showroom3kRoute,
-  ShowroomKiotAiRoute: ShowroomKiotAiRoute,
   ShowroomPlansRoute: ShowroomPlansRoute,
   ShowroomShiftsRoute: ShowroomShiftsRoute,
   ShowroomSuppliersRoute: ShowroomSuppliersRoute,
