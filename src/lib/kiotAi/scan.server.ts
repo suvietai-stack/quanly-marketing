@@ -58,9 +58,19 @@ async function embed(key: string, text: string): Promise<number[] | null> {
 const vectorText = (v: number[]) => '[' + v.map(x => Number(x).toFixed(6)).join(',') + ']';
 
 /** Describe one image with the shared rules (shop photo: high detail; KiotViet photo: low). */
+let lastLookStatus = 0;
 async function describe(key: string, image: string, detail: 'low' | 'high'): Promise<PhotoLook | null> {
-  const res = await callModel(key, LOOK_PROMPT, [{ type: 'input_image', image_url: image, detail }], { maxOutput: 500 });
-  return res.ok ? parseLook(res.text) : null;
+  // 500 token cắt cụt JSON tiếng Việt => đọc ảnh thất bại; cho đủ chỗ và thử lại một lần bằng mô hình nhìn tinh.
+  for (const sharp of [false, true]) {
+    const res = await callModel(key, LOOK_PROMPT, [{ type: 'input_image', image_url: image, detail }], { maxOutput: 1200, timeoutMs: 45_000, sharp }).catch(() => null);
+    lastLookStatus = res?.status ?? -1;
+    const look = res?.ok ? parseLook(res.text) : null;
+    if (look) return look;
+    if (!res?.ok && res && [401, 403, 429].includes(res.status)) break;
+    console.error('Kiot AI describe failed', res?.status, res?.ok ? 'unparsed' : 'http');
+    if (detail === 'low') break; // lập chỉ mục hàng loạt: không gọi lại
+  }
+  return null;
 }
 
 const TYPE_RULES = `QUY TẮC NHẬN LOẠI (xét theo thứ tự):
@@ -221,7 +231,12 @@ export async function scanKiotPhoto(db: SupabaseClient, photo: string): Promise<
   const key=await providerKey();if(!key)throw new Error('Base chưa có khoá AI. Quản trị vào Cài đặt AI để thêm khoá OpenAI.');
   // Start reverse image detection and local image description together; gather web names before retrieval.
   const [google,look]=await Promise.all([googleLookup(photo),describe(key,photo,'high')]);
-  if(!look)throw new Error('AI chưa đọc được ảnh. Hãy chụp rõ sản phẩm và thử lại.');
+  if(!look){
+    const st=lastLookStatus;
+    if(st===401||st===403)throw new Error('Khoá OpenAI bị từ chối (mã '+st+'). Quản trị kiểm tra lại khoá trong Cài đặt AI.');
+    if(st===429)throw new Error('Tài khoản OpenAI hết hạn mức hoặc quá tải (mã 429). Thử lại sau hoặc nạp thêm.');
+    throw new Error('AI chưa đọc được ảnh (mã '+st+'). Hãy chụp rõ sản phẩm và thử lại.');
+  }
   const extra=(!google||google.refs.length<10)?await fallbackWeb(key,look):[];
   const refs=collectEvidence([...(google?.refs??[]),...extra]);
   const webSource=google?.refs.length?'google':extra.length?'openai':'none';
