@@ -11,6 +11,8 @@ on:
       - 'src/components/AuthGate.tsx'
       - 'src/components/signals/**'
       - 'src/lib/auth.ts'
+      - 'src/lib/store*'
+      - 'src/lib/singleFlight*'
       - 'src/lib/presence*'
       - 'src/lib/signals/polling*'
       - 'src/lib/performance/**'
@@ -24,6 +26,8 @@ on:
       - 'src/components/AuthGate.tsx'
       - 'src/components/signals/**'
       - 'src/lib/auth.ts'
+      - 'src/lib/store*'
+      - 'src/lib/singleFlight*'
       - 'src/lib/presence*'
       - 'src/lib/signals/polling*'
       - 'src/lib/performance/**'
@@ -36,7 +40,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Session, Signals and bundle-boundary regression tests
-        run: bunx vitest run src/lib/presence.test.ts src/lib/performance/entryBoundary.test.ts src/lib/signals/polling.test.ts src/lib/auth.flows.test.ts src/lib/sao/logic.test.ts src/lib/zaloReminder.test.ts
+        run: bunx vitest run src/lib/presence.test.ts src/lib/performance/entryBoundary.test.ts src/lib/signals/polling.test.ts src/lib/auth.flows.test.ts src/lib/sao/logic.test.ts src/lib/zaloReminder.test.ts src/lib/storeRead.test.ts src/lib/storeScope.test.ts src/lib/singleFlight.test.ts
       - name: Audit all source modules for redundant polling and full refetches
         run: node scripts/base-load-inventory.mjs
       - name: TypeScript
