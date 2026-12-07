@@ -152,3 +152,30 @@ describe('Kiot AI image screening', () => {
     expect(interleavePicks([['A', 'B'], ['C'], ['D', 'E', 'F']], 5)).toEqual(['A', 'C', 'D', 'B', 'E']);
   });
 });
+
+describe('web-first hybrid Kiot matching',()=>{
+  it('deduplicates independent domains and only takes provider-supplied URLs',async()=>{
+    const {googleWebEvidence,responseWebEvidence}=await import('./match');
+    expect(googleWebEvidence({responses:[{webDetection:{pagesWithMatchingImages:[{url:'https://a.vn/1',pageTitle:'Ấm tử sa'},{url:'https://www.a.vn/2',pageTitle:'Ấm khác'},{url:'https://b.vn/1',pageTitle:'Ấm dáng chuông'}]}}]}).refs.map(x=>x.name)).toEqual(['Ấm tử sa','Ấm dáng chuông']);
+    expect(responseWebEvidence({output:[{content:[{annotations:[{type:'url_citation',url:'https://c.vn/a',title:'Ấm đất'}]}]}]})).toHaveLength(1);
+    expect(responseWebEvidence({output_text:'https://fake.vn'})).toEqual([]);
+  });
+  it('includes name-only candidates and removes duplicates across pools',async()=>{
+    const {hybridCandidates}=await import('./match');
+    expect(hybridCandidates([[row('A',false),row('B')],[row('a'),row('C')]],4).map(x=>x.code)).toEqual(['A','B','C']);
+  });
+  it('uses two scores, caps unverified or different products, and rejects fake codes',async()=>{
+    const {hybridVerdicts}=await import('./match');
+    const rows=[row('A'),row('B',false),row('C'),row('D')];
+    const raw=JSON.stringify({matches:[
+      {code:'A',same_type:true,image_score:90,name_score:80},
+      {code:'B',same_type:true,image_score:100,name_score:100},
+      {code:'C',same_type:false,image_score:100,name_score:100},
+      {code:'D',same_type:true,image_score:40,name_score:100},
+      {code:'FAKE',same_type:true,image_score:100,name_score:100}
+    ]});
+    expect(hybridVerdicts(raw,rows,'web',true).map(x=>[x.code,x.confidence])).toEqual([['A',87],['D',58],['B',50],['C',10]]);
+    expect(hybridVerdicts(raw,rows,'web',false)[0].confidence).toBeLessThan(70);
+    expect(hybridVerdicts('invalid',rows,'web',true)).toEqual([]);
+  });
+});

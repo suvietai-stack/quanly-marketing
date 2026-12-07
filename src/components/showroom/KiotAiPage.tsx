@@ -51,7 +51,7 @@ async function photoDataUrl(file: File): Promise<string> {
 
 function ProductThumb({ url, small = false }: { url: string | null; small?: boolean }) {
   return url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-    : <SampleVase small={small} />;
+    : <div className="flex flex-col items-center justify-center gap-1 text-muted-foreground"><Package className="h-6 w-6"/><span className="text-[10px]">Chưa có ảnh</span></div>;
 }
 
 function MatchCard({ match, index, onOpen }: { match: KiotAiMatch; index: number; onOpen: () => void }) {
@@ -181,8 +181,8 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
     setSelected(null);
     setError(null);
     setPhase('scanning');
-    setStep('AI đang xem ảnh và so với hàng KiotViet…');
-    const slow = setTimeout(() => { if (runRef.current === run) setStep('Chưa thấy mã chắc chắn, đang tìm tên gọi trên web rồi tra lại…'); }, 15000);
+    setStep('AI đang tìm tên gọi trên web và đối chiếu KiotViet…');
+    const slow = setTimeout(() => { if (runRef.current === run) setStep('Đang đối chiếu tên và ảnh các mã KiotViet…'); }, 15000);
     try {
       const photo = await photoDataUrl(file);
       photoRef.current = photo;
@@ -285,7 +285,7 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
           <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={() => galleryRef.current?.click()}><ImagePlus className="mr-2 h-4 w-4" /> Đổi ảnh</Button>
         </div>
       </div>}
-      {scanned && <p className="text-center text-xs text-muted-foreground">Thường mất 10–40 giây.</p>}
+      {scanned && <p className="text-center text-xs text-muted-foreground">Đang tìm nguồn tham chiếu và so khớp sản phẩm.</p>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><p>{error}</p>
       </div>}
@@ -314,9 +314,11 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
         <p className="text-sm text-muted-foreground">Đã so {result.searched} mã KiotViet. Thử chụp rõ hơn, đủ sáng, chụp thẳng sản phẩm.</p>
       </div>}
       {best && weak && <p className="text-xs leading-relaxed text-muted-foreground">Độ khớp còn thấp: hãy đối chiếu ảnh và mã trước khi báo khách.</p>}
-      {weak && result.webRefs.length > 0 && <div className="space-y-2 pt-2">
-        <h3 className="flex items-center gap-2 text-base font-semibold"><Globe className="h-4 w-4 text-muted-foreground" /> Tham khảo trên mạng</h3>
-        {result.webRefs.map(r => <WebRefCard key={r.name} item={r} active={byName?.name === r.name} onPick={() => lookupName(r.name)} />)}
+      {result.partial && <p className="text-xs text-amber-700 dark:text-amber-400">Một phần ảnh chưa kiểm chứng được. Hãy đối chiếu mã trước khi sử dụng.</p>}
+      {result.webRefs.length > 0 && <div className="space-y-2 pt-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold"><Globe className="h-4 w-4 text-muted-foreground" /> Tham khảo trên mạng · {result.webSourceCount ?? result.webRefs.length} nguồn</h3>
+        <p className="text-xs text-muted-foreground">{result.webSource === 'google' ? 'Google Vision · nguồn ảnh tương đồng (có thể bổ sung tìm kiếm web)' : 'OpenAI tìm kiếm web theo mô tả ảnh'}{result.webNames.length ? ' · '+result.webNames.slice(0,5).join(' · ') : ''}</p>
+        {result.webRefs.map(r => <WebRefCard key={r.url ?? r.name} item={r} active={byName?.name === r.name} onPick={() => lookupName(r.name)} />)}
       </div>}
       {byName && <div className="space-y-2 pt-1" aria-live="polite">
         <h3 className="text-sm font-semibold">Tra KiotViet theo tên “{byName.name}”</h3>
@@ -346,6 +348,7 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
             <div className="flex items-center justify-between gap-3 py-3"><dt className="text-muted-foreground">Giá bán</dt><dd>{money(selected.price)}</dd></div>
             <div className="flex items-center justify-between gap-3 py-3"><dt className="text-muted-foreground">Tồn kho</dt><dd>{stock(selected.onHand)}</dd></div>
           </dl>
+          {selected.nameScore != null && <div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-lg border p-2">Tên: {selected.nameScore}%</div><div className="rounded-lg border p-2">Ảnh: {selected.imageScore == null ? 'Chưa kiểm chứng' : selected.imageScore+'%'}</div></div>}
           {selected.reason && <p className="text-sm leading-relaxed text-muted-foreground">{selected.reason}</p>}
           <p className="text-xs text-muted-foreground">Giá và tồn kho theo lần đồng bộ KiotViet gần nhất.</p>
           <Button variant="outline" className="h-12 w-full rounded-xl" onClick={() => setSelected(null)}>Đóng</Button>
