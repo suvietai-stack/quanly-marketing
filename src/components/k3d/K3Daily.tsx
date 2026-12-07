@@ -195,13 +195,13 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
 
 /** Ma trận Oxy kiểu Eisenhower: gấp nhất bên trái, trọng tâm ở trên; số thứ tự = thứ tự nên làm. */
 const OXY_COLS: K3dUrgency[] = ['high', 'medium', 'low'];
-const OXY_CELL: Record<`${K3dImportance}-${K3dUrgency}`, { no: number; name: string; hint: string; badge: string }> = {
-  'focus-high': { no: 1, name: 'Làm ngay', hint: 'Quan trọng và gấp — xử lý đầu tiên.', badge: 'bg-red-600 text-white' },
-  'focus-medium': { no: 2, name: 'Làm sớm', hint: 'Quan trọng — làm ngay sau nhóm 1.', badge: 'bg-orange-500 text-white' },
-  'focus-low': { no: 3, name: 'Đầu tư', hint: 'Quan trọng, chưa gấp — giữ giờ cố định để làm.', badge: 'bg-violet-600 text-white' },
-  'normal-high': { no: 4, name: 'Xử lý gọn', hint: 'Gấp nhưng không trọng tâm — làm nhanh hoặc nhờ hỗ trợ.', badge: 'bg-amber-500 text-white' },
-  'normal-medium': { no: 5, name: 'Xếp sau', hint: 'Làm khi xong việc trọng tâm.', badge: 'bg-sky-500 text-white' },
-  'normal-low': { no: 6, name: 'Khi rảnh', hint: 'Không gấp, không trọng tâm.', badge: 'bg-slate-400 text-white' },
+const OXY_CELL: Record<`${K3dImportance}-${K3dUrgency}`, { no: number; name: string; hint: string; badge: string; edge: string }> = {
+  'focus-high': { no: 1, name: 'Làm ngay', hint: 'Quan trọng và gấp — xử lý đầu tiên.', badge: 'bg-red-600 text-white', edge: 'border-t-red-500' },
+  'focus-medium': { no: 2, name: 'Làm sớm', hint: 'Quan trọng — làm ngay sau nhóm 1.', badge: 'bg-orange-500 text-white', edge: 'border-t-orange-400' },
+  'focus-low': { no: 3, name: 'Đầu tư', hint: 'Quan trọng, chưa gấp — giữ giờ cố định để làm.', badge: 'bg-violet-600 text-white', edge: 'border-t-violet-500' },
+  'normal-high': { no: 4, name: 'Xử lý gọn', hint: 'Gấp nhưng không trọng tâm — làm nhanh hoặc nhờ hỗ trợ.', badge: 'bg-amber-500 text-white', edge: 'border-t-amber-400' },
+  'normal-medium': { no: 5, name: 'Xếp sau', hint: 'Làm khi xong việc trọng tâm.', badge: 'bg-sky-500 text-white', edge: 'border-t-sky-400' },
+  'normal-low': { no: 6, name: 'Khi rảnh', hint: 'Không gấp, không trọng tâm.', badge: 'bg-slate-400 text-white', edge: 'border-t-slate-300' },
 };
 
 /** Một dòng gợi ý: việc đang dồn ở đâu, làm gì trước. */
@@ -233,38 +233,38 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
     </div>
     {view === 'list' ? <ItemList items={items} onPick={onPick} /> : <div className="@container space-y-2">
       <OxyTip items={items} />
-      <div className="hidden grid-cols-[4.5rem_repeat(3,minmax(0,1fr))] gap-2 @2xl:grid">
-        <span />{OXY_COLS.map(u => <p key={u} className="text-center text-xs font-medium text-muted-foreground">{URGENCY[u].label}</p>)}
+      <div className="grid grid-cols-[1.25rem_repeat(3,minmax(0,1fr))] gap-1.5 @lg:grid-cols-[1.5rem_repeat(3,minmax(0,1fr))] @lg:gap-2">
+        <span />
+        {OXY_COLS.map(u => <p key={u} className="truncate text-center text-[11px] font-medium text-muted-foreground @lg:text-xs">{URGENCY[u].label}{u === 'high' && ' ⚡'}</p>)}
+        {(['focus', 'normal'] as const).map(importance => [
+          <p key={importance + '-label'} className="flex items-center justify-center text-[11px] font-medium text-muted-foreground [writing-mode:vertical-rl] rotate-180 @lg:text-xs">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p>,
+          ...OXY_COLS.map(urgency => {
+            const meta = OXY_CELL[`${importance}-${urgency}`];
+            const cell = matrixItems(items, importance, urgency);
+            return <section key={importance + urgency} aria-label={`${meta.no}. ${meta.name}`} title={meta.hint}
+              className={cn('flex min-h-24 min-w-0 flex-col rounded-lg border border-t-[3px] bg-card p-1.5 @lg:min-h-28 @lg:p-2', cell.length ? meta.edge : 'border-dashed border-t-muted-foreground/20 bg-transparent', dragId && onMove && 'border-primary/40')}
+              onDragOver={e => { if (dragId && onMove) e.preventDefault(); }}
+              onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
+              <div className="flex items-center gap-1">
+                <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white @lg:h-5 @lg:w-5 @lg:text-[11px]', cell.length ? meta.badge : 'bg-muted-foreground/30')}>{meta.no}</span>
+                <p className={cn('min-w-0 flex-1 truncate text-[11px] font-semibold @lg:text-xs', !cell.length && 'font-medium text-muted-foreground')}>{meta.name}</p>
+                {cell.length > 0 && <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground">{cell.length}</span>}
+              </div>
+              <div className="mt-1 min-w-0 space-y-0.5">
+                {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="flex min-w-0 items-center rounded hover:bg-muted/60">
+                  <button type="button" title={`${i.title} · ${Math.round(i.pct)}%`} disabled={!onPick} onClick={() => onPick?.(i)} className="flex min-w-0 flex-1 items-center gap-1 py-0.5 pl-0.5 text-left text-[11px] leading-tight disabled:cursor-default @lg:text-xs">
+                    {i.pct >= 100 ? <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" aria-hidden /> : <Circle className="h-3 w-3 shrink-0 text-muted-foreground/40" aria-hidden />}
+                    <span className={cn('min-w-0 flex-1 truncate', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
+                    <span className="hidden shrink-0 tabular-nums text-muted-foreground @lg:inline">{Math.round(i.pct)}%</span>
+                  </button>
+                  {onMove && <button type="button" aria-label="Đổi nhóm" className="shrink-0 p-0.5 text-muted-foreground/60 hover:text-primary" onClick={() => setSelectedId(i.id)}><ArrowRightLeft className="h-3 w-3" /></button>}
+                </div>)}
+              </div>
+            </section>;
+          }),
+        ])}
       </div>
-      {(['focus', 'normal'] as const).map(importance => <div key={importance} className="grid grid-cols-1 gap-2 @2xl:grid-cols-[4.5rem_repeat(3,minmax(0,1fr))]">
-        <p className="hidden self-center text-xs font-medium text-muted-foreground @2xl:block">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p>
-        {OXY_COLS.map(urgency => {
-          const meta = OXY_CELL[`${importance}-${urgency}`];
-          const cell = matrixItems(items, importance, urgency);
-          return <section key={urgency} aria-label={`${meta.no}. ${meta.name}`} title={meta.hint}
-            className={cn('min-w-0 rounded-xl border bg-card p-2 @2xl:min-h-24', !cell.length && 'border-dashed bg-transparent', dragId && onMove && 'border-dashed border-primary/40')}
-            onDragOver={e => { if (dragId && onMove) e.preventDefault(); }}
-            onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
-            <div className="flex items-center gap-2">
-              <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white', cell.length ? meta.badge : 'bg-muted-foreground/30')}>{meta.no}</span>
-              <p className={cn('min-w-0 flex-1 truncate text-sm font-semibold', !cell.length && 'font-medium text-muted-foreground')}>{meta.name}
-                <span className="ml-1.5 text-xs font-normal text-muted-foreground @2xl:hidden">{importance === 'focus' ? 'Trọng tâm' : 'Bình thường'} · {URGENCY[urgency].label}</span></p>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{cell.length || '—'}</span>
-            </div>
-            {cell.length > 0 && <div className="mt-1.5 divide-y rounded-lg border">
-              {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="flex min-w-0 items-center">
-                <button type="button" title={i.title} disabled={!onPick} onClick={() => onPick?.(i)} className="flex min-w-0 flex-1 items-start gap-1.5 px-2 py-1.5 text-left text-xs leading-snug hover:bg-muted/50 disabled:cursor-default disabled:hover:bg-transparent">
-                  {i.pct >= 100 ? <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden /> : <Circle className="mt-px h-3.5 w-3.5 shrink-0 text-muted-foreground/40" aria-hidden />}
-                  <span className={cn('line-clamp-2 min-w-0 flex-1', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
-                  <span className={cn('shrink-0 tabular-nums', i.pct >= 100 ? 'text-emerald-600' : 'text-muted-foreground')}>{Math.round(i.pct)}%</span>
-                </button>
-                {onMove && <button type="button" aria-label="Đổi nhóm" className="shrink-0 px-2 py-1.5 text-muted-foreground hover:text-primary @2xl:hidden" onClick={() => setSelectedId(i.id)}><ArrowRightLeft className="h-3.5 w-3.5" /></button>}
-              </div>)}
-            </div>}
-          </section>;
-        })}
-      </div>)}
-      {onMove && <p className="text-[11px] text-muted-foreground"><span className="hidden @2xl:inline">Kéo thả việc sang ô khác để đổi nhóm.</span><span className="@2xl:hidden">Bấm ⇄ cạnh việc để đổi nhóm.</span></p>}
+      <p className="text-[11px] text-muted-foreground">Ô 1 → 6 là thứ tự nên làm. Bấm việc để xem chi tiết{onMove ? ', ⇄ hoặc kéo thả để đổi ô' : ''}.</p>
     </div>}
     {selected && onMove && <Dialog open onOpenChange={o => { if (!o) setSelectedId(null); }}><DialogContent className={SHEET}>
       <DialogHeader><DialogTitle>Đổi nhóm công việc</DialogTitle><DialogDescription>{selected.title}</DialogDescription></DialogHeader>
