@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowRightLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Flag, Lock, Pencil, Plus, Star, Trash2 } from 'lucide-react';
@@ -192,6 +192,46 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
   );
 }
 
+
+/** Ma trận Oxy kiểu Eisenhower: gấp nhất bên trái, trọng tâm ở trên; số thứ tự = thứ tự nên làm. */
+const OXY_COLS: K3dUrgency[] = ['high', 'medium', 'low'];
+const OXY_CELL: Record<`${K3dImportance}-${K3dUrgency}`, { no: number; name: string; hint: string; tone: string; badge: string; mini: string }> = {
+  'focus-high': { no: 1, name: 'Làm ngay', hint: 'Quan trọng và gấp — xử lý đầu tiên.', tone: 'border-red-300 bg-red-50 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100', badge: 'bg-red-600 text-white', mini: 'bg-red-500 text-white' },
+  'focus-medium': { no: 2, name: 'Làm sớm', hint: 'Quan trọng — làm ngay sau nhóm 1.', tone: 'border-orange-300 bg-orange-50 text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100', badge: 'bg-orange-500 text-white', mini: 'bg-orange-400 text-white' },
+  'focus-low': { no: 3, name: 'Đầu tư', hint: 'Quan trọng, chưa gấp — giữ giờ cố định để làm.', tone: 'border-violet-300 bg-violet-50 text-violet-950 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-100', badge: 'bg-violet-600 text-white', mini: 'bg-violet-400 text-white' },
+  'normal-high': { no: 4, name: 'Xử lý gọn', hint: 'Gấp nhưng không trọng tâm — làm nhanh hoặc nhờ hỗ trợ.', tone: 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100', badge: 'bg-amber-500 text-white', mini: 'bg-amber-300 text-amber-950' },
+  'normal-medium': { no: 5, name: 'Xếp sau', hint: 'Làm khi xong việc trọng tâm.', tone: 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100', badge: 'bg-sky-500 text-white', mini: 'bg-sky-200 text-sky-950' },
+  'normal-low': { no: 6, name: 'Khi rảnh', hint: 'Không gấp, không trọng tâm.', tone: 'border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-200', badge: 'bg-slate-400 text-white', mini: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100' },
+};
+
+/** Bản đồ nhỏ 2×3 + nhận xét nhanh: nhìn một lần biết việc đang dồn ở đâu. */
+function OxySummary({ items }: { items: K3dItem[] }) {
+  const count = (imp: K3dImportance, u: K3dUrgency) => matrixItems(items, imp, u).length;
+  const open = (imp: K3dImportance, u: K3dUrgency) => matrixItems(items, imp, u).filter(i => i.pct < 100).length;
+  const focus = OXY_COLS.reduce((x, u) => x + count('focus', u), 0);
+  const tips: string[] = [];
+  if (!items.length) tips.push('Chưa có việc nào.');
+  else {
+    if (!focus) tips.push('Chưa có việc Trọng tâm — chọn 1–3 việc quan trọng nhất của ngày.');
+    if (open('focus', 'high')) tips.push(`${open('focus', 'high')} việc ở nhóm 1 chưa xong — ưu tiên làm trước.`);
+    if (count('normal', 'high') > Math.max(focus, 1)) tips.push('Việc gấp nhưng không trọng tâm đang nhiều — cân nhắc làm gọn hoặc nhờ hỗ trợ.');
+    if (!tips.length) tips.push('Phân bổ hợp lý. Làm theo thứ tự 1 → 6.');
+  }
+  return <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+    <div className="shrink-0" aria-hidden>
+      <div className="grid grid-cols-[auto_repeat(3,2.25rem)] gap-1 text-center text-[10px]">
+        <span />{OXY_COLS.map(u => <span key={u} className="font-medium text-muted-foreground">{URGENCY[u].label.split(' ')[0]}</span>)}
+        {(['focus', 'normal'] as const).map(imp => <Fragment key={imp}>
+          <span className="pr-1 text-right font-medium text-muted-foreground">{imp === 'focus' ? '⭐' : 'BT'}</span>
+          {OXY_COLS.map(u => { const n = count(imp, u); const m = OXY_CELL[`${imp}-${u}`];
+            return <span key={u} className={cn('flex h-8 items-center justify-center rounded-md text-sm font-bold tabular-nums', n ? m.mini : 'bg-muted text-muted-foreground/60')}>{n}</span>; })}
+        </Fragment>)}
+      </div>
+    </div>
+    <ul className="min-w-0 flex-1 space-y-1 text-xs">{tips.map(t => <li key={t} className="flex gap-1.5"><span aria-hidden>•</span><span>{t}</span></li>)}</ul>
+  </div>;
+}
+
 /** Reuses the same authorized item array; no extra read for matrix mode. */
 export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?: (i: K3dItem) => void; onMove?: (i: K3dItem, importance: K3dImportance, urgency: K3dUrgency) => void }) {
   const [view, setView] = useState<'list' | 'matrix'>('list');
@@ -207,45 +247,54 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
       <Button size="sm" variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}>Danh sách</Button>
       <Button size="sm" variant={view === 'matrix' ? 'secondary' : 'ghost'} aria-pressed={view === 'matrix'} onClick={() => setView('matrix')}>Biểu đồ Oxy</Button>
     </div>
-    {view === 'list' ? <ItemList items={items} onPick={onPick} /> : <div className="rounded-xl border bg-card p-2 sm:p-4">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">↑ Mức độ quan trọng</p>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 sm:gap-3">
-        {(['focus','normal'] as const).map(importance => <div key={importance} className="col-span-3 space-y-1.5">
-          <p className="text-xs font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p>
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
-            {URGENCY_ORDER.map(urgency => {
-              const cell = matrixItems(items, importance, urgency);
-              return <section key={urgency} aria-label={`${importance === 'focus' ? 'Trọng tâm' : 'Bình thường'} · ${URGENCY[urgency].label}`}
-                className={cn('min-h-28 min-w-0 rounded-lg border p-1.5 sm:p-2', URGENCY[urgency].chip, dragId && onMove && 'border-dashed')}
-                onDragOver={e => { if (dragId && onMove) e.preventDefault(); }}
-                onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
-                <p className="mb-1 text-[11px] font-semibold sm:text-xs">{cell.length} việc</p>
-                <div className="space-y-1">
-                  {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="min-w-0 rounded-md border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md">
-                    <button type="button" title={i.title} disabled={!onPick} onClick={() => onPick?.(i)} className="block w-full min-w-0 break-words p-1.5 text-left text-[11px] leading-snug disabled:cursor-default sm:p-2 sm:text-xs">
-                      <span className="flex items-start gap-1">
-                        {i.pct >= 100 && <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden />}
-                        <span className={cn('line-clamp-2 font-medium', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
-                      </span>
-                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted"><span className={cn('block h-full rounded-full', i.pct >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${Math.min(100, Math.max(0, i.pct))}%` }} /></span>
-                      <span className={cn('mt-1 block text-[10px] tabular-nums', ITEM_STATUS[itemStatus(i)].cls)}>{Math.round(i.pct)}% · {ITEM_STATUS[itemStatus(i)].label}</span>
-                    </button>
-                    {onMove && <button type="button" className="w-full border-t p-1.5 text-[10px] font-medium text-primary sm:text-xs" onClick={() => setSelectedId(i.id)}>Đổi nhóm</button>}
-                  </div>)}
-                  {!cell.length && <p className="py-3 text-center text-[10px] opacity-70">—</p>}
-                </div>
-              </section>;
-            })}
-          </div>
-        </div>)}
-        {URGENCY_ORDER.map(u => <p key={u} className="text-center text-[11px] font-semibold sm:text-sm">{URGENCY[u].label}</p>)}
+    {view === 'list' ? <ItemList items={items} onPick={onPick} /> : <div className="space-y-3 rounded-xl border bg-card p-2.5 sm:p-4">
+      <OxySummary items={items} />
+      <div className="hidden grid-cols-3 gap-3 sm:grid">
+        {OXY_COLS.map(u => <p key={u} className="text-center text-xs font-semibold text-muted-foreground">{URGENCY[u].label}{u === 'high' && ' ⚡'}</p>)}
       </div>
-      <p className="mt-2 text-right text-xs text-muted-foreground">Mức độ khẩn cấp →</p>
-      {onMove && <p className="mt-2 text-xs text-muted-foreground">Kéo thả trên máy tính hoặc chọn Đổi nhóm trên điện thoại.</p>}
+      {(['focus', 'normal'] as const).map(importance => <div key={importance} className="space-y-1.5">
+        <p className="hidden text-xs font-semibold sm:block">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+          {OXY_COLS.map(urgency => {
+            const meta = OXY_CELL[`${importance}-${urgency}`];
+            const cell = matrixItems(items, importance, urgency);
+            const avg = cell.length ? Math.round(cell.reduce((x, i) => x + Math.min(100, i.pct), 0) / cell.length) : null;
+            return <section key={urgency} aria-label={`${meta.no}. ${meta.name}`}
+              className={cn('min-w-0 rounded-xl border-2 p-2 sm:min-h-36', meta.tone, !cell.length && 'opacity-70', dragId && onMove && 'border-dashed')}
+              onDragOver={e => { if (dragId && onMove) e.preventDefault(); }}
+              onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
+              <div className="mb-1.5 flex items-start gap-1.5">
+                <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold', meta.badge)}>{meta.no}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-baseline justify-between gap-1 text-xs font-bold sm:text-sm"><span>{meta.name}</span><span className="shrink-0 text-[11px] font-semibold tabular-nums opacity-80">{cell.length} việc{avg != null && ` · ${avg}%`}</span></p>
+                  <p className="text-[10px] leading-snug opacity-80 sm:text-[11px]"><span className="sm:hidden">{importance === 'focus' ? 'Trọng tâm' : 'Bình thường'} · {URGENCY[urgency].label} — </span>{meta.hint}</p>
+                </div>
+              </div>
+              <div className="space-y-1">
+                {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="min-w-0 rounded-lg border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md">
+                  <button type="button" title={i.title} disabled={!onPick} onClick={() => onPick?.(i)} className="block w-full min-w-0 break-words p-2 text-left text-xs leading-snug disabled:cursor-default">
+                    <span className="flex items-start gap-1">
+                      {i.pct >= 100 && <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden />}
+                      <span className={cn('line-clamp-2 font-medium', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
+                    </span>
+                    <span className="mt-1.5 flex items-center gap-1.5">
+                      <span className="block h-1 flex-1 overflow-hidden rounded-full bg-muted"><span className={cn('block h-full rounded-full', i.pct >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${Math.min(100, Math.max(0, i.pct))}%` }} /></span>
+                      <span className={cn('shrink-0 text-[10px] tabular-nums', ITEM_STATUS[itemStatus(i)].cls)}>{Math.round(i.pct)}%</span>
+                    </span>
+                  </button>
+                  {onMove && <button type="button" className="w-full border-t px-2 py-1 text-[10px] font-medium text-primary sm:hidden" onClick={() => setSelectedId(i.id)}>Đổi nhóm</button>}
+                </div>)}
+                {!cell.length && <p className="py-1 text-center text-[11px] opacity-60 sm:py-4">Trống</p>}
+              </div>
+            </section>;
+          })}
+        </div>
+      </div>)}
+      {onMove && <p className="text-xs text-muted-foreground"><span className="hidden sm:inline">Kéo thả việc sang ô khác để đổi nhóm.</span><span className="sm:hidden">Bấm "Đổi nhóm" dưới mỗi việc để chuyển ô.</span></p>}
     </div>}
     {selected && onMove && <Dialog open onOpenChange={o => { if (!o) setSelectedId(null); }}><DialogContent className={SHEET}>
       <DialogHeader><DialogTitle>Đổi nhóm công việc</DialogTitle><DialogDescription>{selected.title}</DialogDescription></DialogHeader>
-      {(['focus','normal'] as const).map(importance => <div key={importance} className="space-y-2"><p className="text-sm font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p><div className="grid grid-cols-3 gap-2">{URGENCY_ORDER.map(urgency => <Button key={urgency} variant="outline" className={cn('min-h-11 whitespace-normal px-1 text-xs', URGENCY[urgency].chip)} onClick={() => move(selected, importance, urgency)}>{URGENCY[urgency].label}</Button>)}</div></div>)}
+      {(['focus','normal'] as const).map(importance => <div key={importance} className="space-y-2"><p className="text-sm font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p><div className="grid grid-cols-3 gap-2">{OXY_COLS.map(urgency => <Button key={urgency} variant="outline" className={cn('min-h-11 whitespace-normal px-1 text-xs', URGENCY[urgency].chip)} onClick={() => move(selected, importance, urgency)}>{URGENCY[urgency].label}</Button>)}</div></div>)}
     </DialogContent></Dialog>}
   </div>;
 }
