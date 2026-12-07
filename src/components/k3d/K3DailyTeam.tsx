@@ -15,8 +15,8 @@ import { K3ConfigSheet } from './K3Config';
 import { K3LateInbox } from './K3Late';
 import { SHEET } from './sheet';
 
-type Filter = 'all' | 'missed' | 'pending' | 'extra' | 'not_closed' | 'late_close';
-const FILTERS: Record<Filter, string> = { all: 'Tất cả', missed: 'Không lập KH', pending: 'Chưa lập', extra: 'Có phát sinh', not_closed: 'Chưa/không tổng kết', late_close: 'Tổng kết muộn' };
+type Filter = 'all' | 'missed' | 'late_plan' | 'pending' | 'extra' | 'not_closed' | 'late_close';
+const FILTERS: Record<Filter, string> = { all: 'Tất cả', missed: 'Không lập', late_plan: 'Lập muộn', pending: 'Chưa lập', extra: 'Có phát sinh', not_closed: 'Chưa/không tổng kết', late_close: 'Tổng kết muộn' };
 
 /** Theo dõi 3K của nhân viên trong phạm vi quản lý: theo ngày và báo cáo tháng. */
 export function K3DailyTeam({ unit, units, canCompany, onUnitChange }: {
@@ -74,13 +74,13 @@ function DayView({ unit }: { unit: string }) {
   const c = useMemo(() => {
     const by = (f: (p: K3dPerson) => boolean) => people.filter(f).length;
     return {
-      planned: by((p) => p.plan_state === 'planned'), missed: by((p) => p.plan_state === 'missed'), pending: by((p) => p.plan_state === 'pending'), off: by((p) => p.plan_state === 'off'),
-      onTime: by((p) => p.close_state === 'on_time'), late: by((p) => p.close_state === 'late'),
+      planned: by((p) => p.plan_state === 'planned'), late: by((p) => p.plan_state === 'late'), missed: by((p) => p.plan_state === 'missed' || p.plan_state === 'overdue'), pending: by((p) => p.plan_state === 'pending'), off: by((p) => p.plan_state === 'off'),
+      onTime: by((p) => p.close_state === 'on_time'), closeLate: by((p) => p.close_state === 'late'),
       open: by((p) => p.close_state === 'pending' || p.close_state === 'missing'),
     };
   }, [people]);
   const shown = people.filter((p) => {
-    const ok = filter === 'all' || (filter === 'missed' && p.plan_state === 'missed') || (filter === 'pending' && p.plan_state === 'pending')
+    const ok = filter === 'all' || (filter === 'missed' && (p.plan_state === 'missed' || p.plan_state === 'overdue')) || (filter === 'late_plan' && p.plan_state === 'late') || (filter === 'pending' && p.plan_state === 'pending')
       || (filter === 'extra' && p.late_added > 0) || (filter === 'not_closed' && (p.close_state === 'pending' || p.close_state === 'missing'))
       || (filter === 'late_close' && p.close_state === 'late');
     return ok && p.full_name.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'));
@@ -94,9 +94,9 @@ function DayView({ unit }: { unit: string }) {
       </div>
       {q.data && <div className="space-y-3 rounded-2xl border bg-card p-3">
         <div><p className="mb-1.5 text-sm font-semibold">Lập kế hoạch</p>
-          <Bar parts={[{ n: c.planned, cls: 'bg-emerald-500', label: 'Đã lập' }, { n: c.missed, cls: 'bg-red-500', label: 'Không lập' }, { n: c.pending, cls: 'bg-slate-300 dark:bg-slate-600', label: 'Chưa lập' }, { n: c.off, cls: 'bg-slate-200 dark:bg-slate-800', label: 'Nghỉ' }]} /></div>
+          <Bar parts={[{ n: c.planned, cls: 'bg-emerald-500', label: 'Đúng hạn' }, { n: c.late, cls: 'bg-amber-400', label: 'Lập muộn' }, { n: c.missed, cls: 'bg-red-500', label: 'Không lập' }, { n: c.pending, cls: 'bg-slate-300 dark:bg-slate-600', label: 'Chưa lập' }, { n: c.off, cls: 'bg-slate-200 dark:bg-slate-800', label: 'Nghỉ' }]} /></div>
         <div><p className="mb-1.5 text-sm font-semibold">Tổng kết</p>
-          <Bar parts={[{ n: c.onTime, cls: 'bg-emerald-500', label: 'Đúng hạn' }, { n: c.late, cls: 'bg-amber-400', label: 'Muộn' }, { n: c.open, cls: 'bg-slate-300 dark:bg-slate-600', label: 'Chưa tổng kết' }]} /></div>
+          <Bar parts={[{ n: c.onTime, cls: 'bg-emerald-500', label: 'Đúng hạn' }, { n: c.closeLate, cls: 'bg-amber-400', label: 'Muộn' }, { n: c.open, cls: 'bg-slate-300 dark:bg-slate-600', label: 'Chưa tổng kết' }]} /></div>
       </div>}
       <div className="flex flex-wrap gap-1.5">
         {(Object.keys(FILTERS) as Filter[]).map((f) => (

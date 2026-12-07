@@ -70,7 +70,7 @@ export function MyMonth() {
         <ScoreRing score={p.score} size={56} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold">Điểm kỷ luật 3K · {monthLabel(month)}</p>
-          <p className="text-xs text-muted-foreground">Lập KH {p.planned}/{p.plan_days} ngày · Tổng kết đúng hạn {p.closed_on_time}/{p.close_days}
+          <p className="text-xs text-muted-foreground">Lập đúng hạn {p.planned}/{p.plan_days} ngày · Tổng kết đúng hạn {p.closed_on_time}/{p.close_days}
             {p.missed + p.not_closed > 0 && <span className="text-red-600"> · {p.missed + p.not_closed} lỗi</span>}</p>
         </div>
       </div>
@@ -104,7 +104,7 @@ export function K3MonthBoard({ unit }: { unit: string }) {
       score: scored.length ? Math.round(scored.reduce((x, p) => x + (p.score ?? 0), 0) / scored.length) : null,
       plan: pct(s('planned'), s('plan_days')), close: pct(s('closed_on_time'), s('close_days')),
       done: withPct.length ? Math.round(withPct.reduce((x, p) => x + (p.avg_pct ?? 0), 0) / withPct.length) : null,
-      missed: s('missed'), late: s('closed_late'), notClosed: s('not_closed'), extra: s('extra'),
+      missed: s('missed'), planLate: s('plan_late'), late: s('closed_late'), notClosed: s('not_closed'), extra: s('extra'),
     };
   }, [q.data]);
 
@@ -134,8 +134,8 @@ export function K3MonthBoard({ unit }: { unit: string }) {
               </div>
             ))}
           </div>
-          <div className="mt-2 grid grid-cols-4 gap-2 text-center">
-            {[['Không lập KH', tot.missed, 'text-red-600'], ['Không tổng kết', tot.notClosed, 'text-red-600'], ['Tổng kết muộn', tot.late, 'text-amber-600'], ['Việc phát sinh', tot.extra, 'text-muted-foreground']].map(([l, v, c]) => (
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
+            {[['Không lập', tot.missed, 'text-red-600'], ['Lập muộn', tot.planLate, 'text-amber-600'], ['Không tổng kết', tot.notClosed, 'text-red-600'], ['Tổng kết muộn', tot.late, 'text-amber-600'], ['Việc phát sinh', tot.extra, 'text-muted-foreground']].map(([l, v, c]) => (
               <div key={l as string} className="rounded-xl border px-1 py-1.5">
                 <p className={cn('text-base font-bold tabular-nums', Number(v) > 0 ? (c as string) : 'text-muted-foreground')}>{v}</p>
                 <p className="text-[10px] leading-tight text-muted-foreground">{l}</p>
@@ -166,9 +166,10 @@ export function K3MonthBoard({ unit }: { unit: string }) {
               </div>
               <div className="mt-2.5"><DayStrip p={p} /></div>
               <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
-                <span className="rounded-full border px-2 py-0.5">Lập KH {p.planned}/{p.plan_days}</span>
+                <span className="rounded-full border px-2 py-0.5">Lập đúng hạn {p.planned}/{p.plan_days}</span>
                 <span className="rounded-full border px-2 py-0.5">Tổng kết {p.closed_on_time}/{p.close_days}</span>
-                {p.missed > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{p.missed} ngày không lập KH</span>}
+                {p.missed > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{p.missed} ngày không lập</span>}
+                {(p.plan_late ?? 0) > 0 && <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">{p.plan_late} ngày lập muộn</span>}
                 {p.not_closed > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{p.not_closed} ngày không tổng kết</span>}
                 {p.closed_late > 0 && <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">{p.closed_late} ngày tổng kết muộn</span>}
                 {p.avg_pct != null && <span className="rounded-full border px-2 py-0.5 text-muted-foreground">Hoàn thành TB {p.avg_pct}%</span>}

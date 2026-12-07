@@ -35,7 +35,7 @@ export interface K3dTeam { date: string; unit_id: string; can_config: boolean; p
 export interface K3dMonthDay { d: string; p: K3dPlanState; c: K3dCloseState; n: number; pct: number | null }
 export interface K3dMonthPerson {
   user_id: string; full_name: string; unit_id: string | null; unit_name: string | null; block_name: string | null; position: string | null;
-  plan_days: number; planned: number; missed: number; close_days: number; closed_on_time: number; closed_late: number; not_closed: number;
+  plan_days: number; planned: number; plan_late: number; missed: number; close_days: number; closed_on_time: number; closed_late: number; not_closed: number;
   items: number; extra: number; avg_pct: number | null; score: number | null; days: K3dMonthDay[];
 }
 export interface K3dMonth { month: string; last: string; people: K3dMonthPerson[] }
