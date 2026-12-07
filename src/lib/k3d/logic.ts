@@ -20,14 +20,19 @@ export const sortItems = <T extends K3dSortable>(items: T[]): T[] =>
 
 export type K3dTiming = 'none' | 'on_time' | 'late';
 /** Kế hoạch sáng: bắt buộc lập trước hạn lập của phòng (mặc định 8h30). */
-export type K3dPlanState = 'off' | 'pending' | 'planned' | 'missed';
-export const PLAN_STATE: Record<K3dPlanState, string> = { off: 'Ngày nghỉ', pending: 'Chưa lập', planned: 'Đã lập kế hoạch', missed: 'Không lập kế hoạch' };
-/** Có việc tạo trước hạn = đã lập; qua hạn mà chưa có = không lập; ngày nghỉ không tính. */
+export type K3dPlanState = 'off' | 'pending' | 'planned' | 'late' | 'overdue' | 'missed';
+export const PLAN_STATE: Record<K3dPlanState, string> = { off: 'Ngày nghỉ', pending: 'Chưa lập', planned: 'Đúng hạn', late: 'Lập muộn', overdue: 'Quá hạn chưa lập', missed: 'Không lập' };
+const VN_OFFSET = 7 * 3600_000, DAY = 86400_000;
+/** 0h hôm sau (giờ Việt Nam) của ngày chứa mốc hạn lập. */
+export const planDayEnd = (planDue: string) => Math.floor((Date.parse(planDue) + VN_OFFSET) / DAY) * DAY + DAY - VN_OFFSET;
+/** Việc đầu tiên trước hạn = đúng hạn; sau hạn = lập muộn; qua hạn chưa có = quá hạn chưa lập; hết ngày vẫn không có = không lập. Ngày nghỉ không tính. */
 export function planState(firstPlannedAt: string | null, planDue: string, obligated = true, now: number = Date.now()): K3dPlanState {
   const due = Date.parse(planDue);
   if (firstPlannedAt && Date.parse(firstPlannedAt) <= due) return 'planned';
   if (!obligated) return 'off';
-  return now > due ? 'missed' : 'pending';
+  if (firstPlannedAt) return 'late';
+  if (now <= due) return 'pending';
+  return now < planDayEnd(planDue) ? 'overdue' : 'missed';
 }
 
 export type K3dCloseState = 'off' | 'pending' | 'on_time' | 'late' | 'missing';
@@ -43,6 +48,7 @@ export const STATE_TONE: Record<K3dPlanState | K3dCloseState, string> = {
   planned: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
   on_time: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
   late: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
+  overdue: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
   missed: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
   missing: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
 };
@@ -72,8 +78,8 @@ export const scoreBar = (s: number | null) => s == null ? 'bg-muted' : s >= 90 ?
 export function dayCell(p: K3dPlanState, c: K3dCloseState): string {
   if (p === 'off' && (c === 'off' || c === 'pending')) return 'bg-slate-100 dark:bg-slate-800';
   if (p === 'pending') return 'border border-dashed border-slate-300 bg-transparent dark:border-slate-700';
-  const pts = (p === 'planned' ? 1 : 0) + (c === 'on_time' ? 1 : c === 'late' ? 0.5 : 0);
-  if (c === 'pending') return p === 'planned' ? 'bg-emerald-300 dark:bg-emerald-800' : 'bg-red-400';
+  const pts = (p === 'planned' ? 1 : p === 'late' ? 0.5 : 0) + (c === 'on_time' ? 1 : c === 'late' ? 0.5 : 0);
+  if (c === 'pending') return p === 'planned' ? 'bg-emerald-300 dark:bg-emerald-800' : p === 'late' ? 'bg-amber-300 dark:bg-amber-700' : 'bg-red-400';
   return pts >= 2 ? 'bg-emerald-500' : pts >= 1 ? 'bg-amber-400' : 'bg-red-500';
 }
 export const WEEKDAYS = [{ v: 1, l: 'T2' }, { v: 2, l: 'T3' }, { v: 3, l: 'T4' }, { v: 4, l: 'T5' }, { v: 5, l: 'T6' }, { v: 6, l: 'T7' }, { v: 7, l: 'CN' }];

@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { closeState, dayCell, dayLabel, itemStatus, planState, sortItems } from './logic';
 
 describe('3K hằng ngày', () => {
-  it('trước 8h30 phải có việc, qua mốc chưa có là không lập kế hoạch; ngày nghỉ không tính', () => {
+  it('đúng hạn / lập muộn / quá hạn chưa lập / không lập; ngày nghỉ không tính', () => {
     const due = '2026-12-04T01:30:00Z'; // 08:30 VN
     const before = Date.parse('2026-12-04T01:00:00Z'), after = Date.parse('2026-12-04T03:00:00Z');
+    const lastMinute = Date.parse('2026-12-04T16:59:00Z'), nextDay = Date.parse('2026-12-04T17:00:00Z'); // 23:59 / 0h VN
     expect(planState(null, due, true, before)).toBe('pending');
-    expect(planState(null, due, true, after)).toBe('missed');
+    expect(planState(null, due, true, after)).toBe('overdue');
+    expect(planState(null, due, true, lastMinute)).toBe('overdue');
+    expect(planState(null, due, true, nextDay)).toBe('missed');
     expect(planState(null, due, false, after)).toBe('off');
     expect(planState('2026-12-03T14:00:00Z', due, true, after)).toBe('planned');
-    expect(planState('2026-12-04T01:31:00Z', due, true, after)).toBe('missed');
+    expect(planState('2026-12-04T01:31:00Z', due, true, after)).toBe('late');
+    expect(planState('2026-12-04T01:31:00Z', due, true, nextDay)).toBe('late');
+    expect(planState('2026-12-04T01:31:00Z', due, false, after)).toBe('off');
   });
   it('tổng kết: đúng hạn / muộn / không tổng kết', () => {
     const due = '2026-12-04T17:00:00Z';
@@ -24,6 +29,8 @@ describe('3K hằng ngày', () => {
     expect(itemStatus({ kind: 'max', pct: 100, current: 1, start_value: 0, result_at: 'x' })).toBe('pass');
     expect(dayCell('planned', 'on_time')).toContain('emerald-500');
     expect(dayCell('missed', 'missing')).toContain('red-500');
+    expect(dayCell('late', 'on_time')).toContain('amber-400');
+    expect(dayCell('late', 'pending')).toContain('amber-300');
   });
   it('xếp Trọng tâm > Cao > Vừa > Thấp, cùng mức theo giờ tạo', () => {
     const r = sortItems([

@@ -34,8 +34,10 @@ const NAMING = [
   ['Làm báo cáo', 'Nộp báo cáo doanh thu tuần cho trưởng phòng'],
 ];
 const TERMS = [
-  ['Đã lập kế hoạch', 'Có ít nhất 1 việc lập trước 8h30.'],
-  ['Không lập kế hoạch', 'Qua 8h30 vẫn chưa có việc nào.'],
+  ['Đúng hạn', 'Có ít nhất 1 việc lập trước 8h30.'],
+  ['Lập muộn', 'Việc đầu tiên lập sau 8h30 — có kế hoạch nhưng không tính điểm đúng hạn.'],
+  ['Quá hạn chưa lập', 'Đã qua 8h30, trong ngày vẫn chưa có việc nào.'],
+  ['Không lập', 'Hết ngày vẫn không có việc nào.'],
   ['Phát sinh', 'Việc thêm sau 8h30.'],
   ['Đã tự chốt', 'Hệ thống lưu kết quả ngày lúc 24h. Không cần bấm chốt.'],
   ['Tổng kết muộn', 'Chốt sổ sau hạn.'],

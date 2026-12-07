@@ -67,7 +67,7 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
         )}
         <ItemList items={day.items} onPick={(i) => editable ? (i.work_date > today ? setForm(i) : setUpd(i)) : setLateItem(i)} />
         {!day.items.length && <div className="rounded-2xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-          {canAdd ? <>Chưa có việc nào. Lập kế hoạch trước <b>{vnTime(day.plan_due)}</b> — qua giờ này chưa lập sẽ tính <b>Không lập kế hoạch</b>.</> : 'Ngày này không có việc.'}
+          {canAdd ? <>Chưa có việc nào. Lập kế hoạch trước <b>{vnTime(day.plan_due)}</b> — qua giờ này mới lập sẽ tính <b>Lập muộn</b>.</> : 'Ngày này không có việc.'}
         </div>}
         <div className="sticky bottom-0 z-30 -mx-1 flex gap-2 rounded-2xl border bg-background/95 p-2 shadow-lg backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none">
           {closed ? <div className="flex flex-1 items-center gap-2 text-sm text-muted-foreground">
@@ -123,7 +123,7 @@ export function DateNav({ date, today, min, max, onChange }: { date: string; tod
 }
 
 const TONE = { none: 'text-muted-foreground', on_time: 'text-emerald-700 dark:text-emerald-400', late: 'text-amber-700 dark:text-amber-400' };
-const PLAN_TONE = { off: TONE.none, pending: TONE.none, planned: TONE.on_time, missed: 'text-red-600 dark:text-red-400' };
+const PLAN_TONE = { off: TONE.none, pending: TONE.none, planned: TONE.on_time, late: TONE.late, overdue: 'text-red-600 dark:text-red-400', missed: 'text-red-600 dark:text-red-400' };
 const CLOSE_TONE = { off: TONE.none, pending: TONE.none, on_time: TONE.on_time, late: TONE.late, missing: 'text-red-600 dark:text-red-400' };
 
 export function DayStatus({ day }: { day: K3dDay }) {
@@ -141,7 +141,7 @@ export function DayStatus({ day }: { day: K3dDay }) {
       {!day.obligated && <p className="mt-3 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">Ngày nghỉ theo lịch phòng — không bắt buộc lập 3K.</p>}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <p className={cn('flex items-center gap-1.5', PLAN_TONE[plan])}><Clock className="h-3.5 w-3.5 shrink-0" />
-          {plan === 'pending' ? `Lập trước ${vnTime(day.plan_due)}` : plan === 'planned' ? `${PLAN_STATE.planned} · ${vnTime(day.first_planned_at!)}` : PLAN_STATE[plan]}</p>
+          {plan === 'pending' ? `Lập trước ${vnTime(day.plan_due)}` : plan === 'planned' || plan === 'late' ? `${PLAN_STATE[plan]} · ${vnTime(day.first_planned_at!)}` : PLAN_STATE[plan]}</p>
         <p className={cn('flex items-center gap-1.5', CLOSE_TONE[close])}><Lock className="h-3.5 w-3.5 shrink-0" />
           {close === 'pending' ? `Tổng kết trước ${day.config.close_by === '24:00' ? '24h' : day.config.close_by}` : day.closed_at ? `${CLOSE_STATE[close]} · ${vnTime(day.closed_at)}` : CLOSE_STATE[close]}</p>
       </div>
