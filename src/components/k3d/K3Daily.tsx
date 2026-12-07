@@ -221,10 +221,14 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
                 onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
                 <p className="mb-1 text-[11px] font-semibold sm:text-xs">{cell.length} việc</p>
                 <div className="space-y-1">
-                  {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="min-w-0 rounded-md border bg-card text-card-foreground">
-                    <button type="button" disabled={!onPick} onClick={() => onPick?.(i)} className="block w-full min-w-0 break-words p-1.5 text-left text-[11px] leading-snug disabled:cursor-default sm:p-2 sm:text-xs">
-                      <span className={cn('block font-medium', i.pct >= 100 && 'line-through text-muted-foreground')}>{i.title}</span>
-                      <span className="mt-1 block text-[10px] tabular-nums text-muted-foreground">{Math.round(i.pct)}% · {ITEM_STATUS[itemStatus(i)].label}</span>
+                  {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="min-w-0 rounded-md border bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md">
+                    <button type="button" title={i.title} disabled={!onPick} onClick={() => onPick?.(i)} className="block w-full min-w-0 break-words p-1.5 text-left text-[11px] leading-snug disabled:cursor-default sm:p-2 sm:text-xs">
+                      <span className="flex items-start gap-1">
+                        {i.pct >= 100 && <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden />}
+                        <span className={cn('line-clamp-2 font-medium', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
+                      </span>
+                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted"><span className={cn('block h-full rounded-full', i.pct >= 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${Math.min(100, Math.max(0, i.pct))}%` }} /></span>
+                      <span className={cn('mt-1 block text-[10px] tabular-nums', ITEM_STATUS[itemStatus(i)].cls)}>{Math.round(i.pct)}% · {ITEM_STATUS[itemStatus(i)].label}</span>
                     </button>
                     {onMove && <button type="button" className="w-full border-t p-1.5 text-[10px] font-medium text-primary sm:text-xs" onClick={() => setSelectedId(i.id)}>Đổi nhóm</button>}
                   </div>)}
