@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SHEET } from './sheet';
 
-const KEY = (uid: string) => `k3d-guide-seen:${uid}`;
+const KEY = (uid: string) => `k3d-guide-seen-v2:${uid}`;
 
 /** Tự mở hướng dẫn lần đầu người dùng vào 3K (lưu theo trình duyệt, lỗi storage thì bỏ qua). */
 export function useGuideOnce(uid: string) {
@@ -74,8 +74,8 @@ export function K3Guide({ onClose }: { onClose: () => void }) {
             </ol>
           </div>
           <div className="space-y-1.5">
-            <p className="font-semibold">Mức ưu tiên</p>
-            <p className="text-muted-foreground"><b className="text-violet-600">⭐ Trọng tâm</b> (1–3 việc/ngày, mũi khoan) › <b className="text-red-600">Cao</b> › <b className="text-amber-600">Vừa</b> › <b className="text-slate-500">Thấp</b></p>
+            <p className="font-semibold">Hai trục phân loại</p>
+            <p className="text-muted-foreground"><b>Mức độ quan trọng:</b> ⭐ Trọng tâm (tối đa 3 việc/ngày) hoặc Bình thường.</p><p className="text-muted-foreground"><b>Mức độ khẩn cấp:</b> Khẩn cấp · Cần sớm · Linh hoạt. Chọn độc lập với mức quan trọng. Mở Biểu đồ Oxy để xem 6 nhóm việc.</p>
           </div>
           <div className="space-y-1.5">
             <p className="font-semibold">Đặt tên việc đúng</p>

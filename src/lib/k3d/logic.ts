@@ -14,9 +14,25 @@ export const PRIORITIES: Record<K3dPriority, { label: string; short: string; chi
 };
 export const PRIORITY_ORDER: K3dPriority[] = ['focus', 'high', 'medium', 'low'];
 
-export interface K3dSortable { priority: K3dPriority; created_at: string }
+/** The existing priority field remains compatible with historical reports. */
+export type K3dImportance = 'focus' | 'normal';
+export type K3dUrgency = 'high' | 'medium' | 'low';
+export const URGENCY_ORDER: K3dUrgency[] = ['low', 'medium', 'high'];
+export const URGENCY: Record<K3dUrgency, { label: string; chip: string; hint: string }> = {
+  high: { label: 'Khẩn cấp', chip: PRIORITIES.high.chip, hint: 'Cần xử lý ngay' },
+  medium: { label: 'Cần sớm', chip: PRIORITIES.medium.chip, hint: 'Chủ động xử lý sớm' },
+  low: { label: 'Linh hoạt', chip: PRIORITIES.low.chip, hint: 'Chủ động sắp xếp thời gian' },
+};
+export const importanceOf = (priority: K3dPriority): K3dImportance => priority === 'focus' ? 'focus' : 'normal';
+export const urgencyOf = (item: { priority: K3dPriority; urgency?: K3dUrgency | null }): K3dUrgency =>
+  item.priority === 'focus' ? (item.urgency && URGENCY_ORDER.includes(item.urgency) ? item.urgency : 'medium') : item.priority;
+export const legacyPriority = (importance: K3dImportance, urgency: K3dUrgency): K3dPriority => importance === 'focus' ? 'focus' : urgency;
+export interface K3dSortable { priority: K3dPriority; urgency?: K3dUrgency | null; created_at: string }
 export const sortItems = <T extends K3dSortable>(items: T[]): T[] =>
-  [...items].sort((a, b) => PRIORITIES[a.priority].rank - PRIORITIES[b.priority].rank || a.created_at.localeCompare(b.created_at));
+  [...items].sort((a, b) => Number(b.priority === 'focus') - Number(a.priority === 'focus') ||
+    URGENCY_ORDER.indexOf(urgencyOf(b)) - URGENCY_ORDER.indexOf(urgencyOf(a)) || a.created_at.localeCompare(b.created_at));
+export const matrixItems = <T extends K3dSortable>(items: T[], importance: K3dImportance, urgency: K3dUrgency): T[] =>
+  sortItems(items.filter(i => importanceOf(i.priority) === importance && urgencyOf(i) === urgency));
 
 export type K3dTiming = 'none' | 'on_time' | 'late';
 /** Kế hoạch sáng: bắt buộc lập trước hạn lập của phòng (mặc định 8h30). */

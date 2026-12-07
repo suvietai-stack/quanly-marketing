@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { addDays, vnToday } from '@/lib/okr/logic';
 import { k3dErr, k3dKeys, readDay, readTeam, type K3dPerson } from '@/lib/k3d/api';
 import { CLOSE_STATE, PLAN_STATE, STATE_TONE } from '@/lib/k3d/logic';
-import { DateNav, DayStatus, ItemList } from './K3Daily';
+import { DateNav, DayStatus, ItemViews } from './K3Daily';
 import { K3MonthBoard } from './K3Month';
 import { K3ConfigSheet } from './K3Config';
 import { K3LateInbox } from './K3Late';
@@ -144,7 +144,7 @@ function PersonDay({ person, date, onClose }: { person: K3dPerson; date: string;
         {q.error && <p className="text-sm text-destructive">{k3dErr(q.error)}</p>}
         {q.data && <div className="space-y-3">
           <DayStatus day={q.data} />
-          {q.data.items.length ? <ItemList items={q.data.items} /> : <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">Chưa lập việc nào.</p>}
+          {q.data.items.length ? <ItemViews items={q.data.items} /> : <p className="rounded-xl border border-dashed py-8 text-center text-sm text-muted-foreground">Chưa lập việc nào.</p>}
         </div>}
       </DialogContent>
     </Dialog>
