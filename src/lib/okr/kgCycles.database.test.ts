@@ -64,6 +64,7 @@ beforeAll(async () => {
     INSERT INTO okr_months(user_id,month,status,lesson,closed_at) VALUES ('${staff}','${monthStart}','closed','bài học cũ',now());`);
   await db.exec(readFileSync('drizzle/migrations/0499_kg_cycles.sql', 'utf8'));
   await db.exec(readFileSync('drizzle/migrations/0499_kg_cycles.sql', 'utf8')); // chạy lại không lỗi
+  await db.exec(readFileSync('drizzle/migrations/0507_k3d_classification_axes.sql', 'utf8'));
 }, 60000);
 afterAll(() => db.close());
 
@@ -148,5 +149,28 @@ describe('KG theo chu kỳ', () => {
     const n2 = await one<number>(`SELECT k3d_reminder_tick() v`);
     expect(n1).toBeGreaterThanOrEqual(0);
     expect(n2).toBe(0);
+  });
+});
+
+describe('3K classification', () => {
+  it('preserves results and ownership while changing both axes, with focus limit', async () => {
+    await as(staff);
+    const create = (priority:string, urgency:string) => one<string>("SELECT k3d_item_save_classified(NULL,$1,'Phân loại','done',0,NULL,'',$2,NULL,NULL,$3) v",[today,priority,urgency]);
+    const id=await create('focus','low');
+    await db.query("SELECT k3d_item_update($1,1,'done')",[id]);
+    await db.query("SELECT k3d_item_classify($1,'focus','high')",[id]);
+    expect(await one("SELECT private.k3d_item_json(i) v FROM k3d_items i WHERE id=$1",[id])).toMatchObject({priority:'focus',urgency:'high',pct:100,note:'done'});
+    await create('focus','medium'); await create('focus','low');
+    const normal=await create('low','low');
+    expect(await fails("SELECT k3d_item_classify($1,'focus','high')",[normal])).toMatch(/tối đa 3/);
+    await as(lead);
+    expect(await fails("SELECT k3d_item_classify($1,'normal','low')",[id])).toMatch(/Không tìm thấy việc/);
+    await as(staff);
+    await db.query("SELECT k3d_item_classify($1,'normal','medium')",[id]);
+    expect(await one("SELECT private.k3d_item_json(i) v FROM k3d_items i WHERE id=$1",[id])).toMatchObject({priority:'medium',urgency:'medium',pct:100});
+    const old=await one<string>("SELECT k3d_item_save(NULL,$1,'Cũ','done',0,NULL,'','focus',NULL,NULL) v",[today]);
+    expect(await one("SELECT private.k3d_item_json(i) v FROM k3d_items i WHERE id=$1",[old])).toMatchObject({priority:'focus',urgency:'medium'});
+    await db.query("UPDATE k3d_days SET closed_at=now() WHERE user_id=$1 AND work_date=$2",[staff,today]);
+    expect(await fails("SELECT k3d_item_classify($1,'normal','low')",[old])).toMatch(/chốt/);
   });
 });

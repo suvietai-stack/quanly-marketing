@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeState, dayCell, dayLabel, itemStatus, planState, sortItems } from './logic';
+import { closeState, dayCell, dayLabel, itemStatus, planState, sortItems, matrixItems, legacyPriority, urgencyOf } from './logic';
 
 describe('3K hằng ngày', () => {
   it('đúng hạn / lập muộn / quá hạn chưa lập / không lập; ngày nghỉ không tính', () => {
@@ -54,5 +54,19 @@ describe('hiển thị đo lường', () => {
     expect(resultText({ kind: 'increase', current: 2, target: 3, unit: 'bài' })).toBe('2/3 bài');
     expect(targetText({ kind: 'decrease', start_value: 120, target: 100, unit: 'sp' })).toBe('120 sp → 100 sp');
     expect(targetText({ kind: 'max', start_value: 0, target: 30, unit: 'phút' })).toBe('Không vượt quá 30 phút');
+  });
+});
+
+describe('3K hai trục', () => {
+  it('maps legacy data without guessing focus urgency', () => {
+    expect(urgencyOf({priority:'focus'})).toBe('medium');
+    expect(urgencyOf({priority:'high'})).toBe('high');
+    expect(urgencyOf({priority:'low'})).toBe('low');
+  });
+  it('places every task in exactly one of six cells', () => {
+    const importance = ['focus','normal'] as const, urgency = ['low','medium','high'] as const;
+    const rows = importance.flatMap(i => urgency.map(u => ({id:i+u, priority:legacyPriority(i,u), urgency:u, created_at:'1'})));
+    expect(importance.flatMap(i => urgency.flatMap(u => matrixItems(rows,i,u).map(x=>x.id)))).toEqual(rows.map(x=>x.id));
+    expect(sortItems(rows).map(x=>x.id)).toEqual(['focushigh','focusmedium','focuslow','normalhigh','normalmedium','normallow']);
   });
 });

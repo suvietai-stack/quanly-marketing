@@ -11,8 +11,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { DUE_TONE, addDays, daysUntil, dueInfo, fmtDay, vnToday } from '@/lib/okr/logic';
-import { carryItems, checkItem, deleteItem, k3dErr, k3dKeys, readDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf, isMarketing } from '@/lib/k3d/api';
-import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, KIND_ORDER, MKT_EXAMPLES, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, PRIORITY_ORDER, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dPriority } from '@/lib/k3d/logic';
+import { carryItems, checkItem, deleteItem, classifyItem, k3dErr, k3dKeys, readDay, saveItem, updateItem, type K3dDay, type K3dItem, type K3dKf, isMarketing } from '@/lib/k3d/api';
+import { CLOSE_STATE, CUMULATIVE_KINDS, ITEM_STATUS, KINDS, KIND_GROUPS, KIND_ORDER, MKT_EXAMPLES, QUICK_METRICS, fmtValue, PLAN_STATE, PRIORITIES, URGENCY, URGENCY_ORDER, urgencyOf, importanceOf, legacyPriority, matrixItems, UNIT_SUGGESTIONS, closeState, dayLabel, hasUnit, itemStatus, needsStart, planState, resultText, sortItems, targetText, vnTime, type K3dKind, type K3dImportance, type K3dUrgency } from '@/lib/k3d/logic';
 import { MyMonth } from './K3Month';
 import { K3LateInbox, K3LateRequestSheet } from './K3Late';
 import { K3Guide, useGuideOnce } from './K3Guide';
@@ -38,6 +38,7 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
   const [carrying, setCarrying] = useState(false);
   const [guide, setGuide] = useGuideOnce(uid);
   const day = q.data;
+  const classification = useMutation({ mutationFn: ({ id, importance, urgency }: { id: string; importance: K3dImportance; urgency: K3dUrgency }) => classifyItem(id, importance, urgency), onSuccess: () => { toast.success('Đã đổi phân loại'); refresh(); }, onError: e => toast.error(k3dErr(e)) });
   // VN midnight closes the edit window even if the scheduled DB job has not run yet.
   const closed = !!day?.closed_at || date < today;
   const editable = !!day && !closed;
@@ -65,7 +66,7 @@ export function K3Daily({ marketing: mktProp = false }: { marketing?: boolean })
         {editable && date === today && day.items.length > 0 && !day.items.some((i) => i.priority === 'focus') && (
           <p className="flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200"><Star className="h-4 w-4" />Chưa có việc ⭐ Trọng tâm — chọn 1–3 việc quan trọng nhất hôm nay.</p>
         )}
-        <ItemList items={day.items} onPick={(i) => editable ? (i.work_date > today ? setForm(i) : setUpd(i)) : setLateItem(i)} />
+        <ItemViews items={day.items} onPick={(i) => editable ? (i.work_date > today ? setForm(i) : setUpd(i)) : setLateItem(i)} onMove={editable && !classification.isPending ? (i, importance, urgency) => classification.mutate({ id: i.id, importance, urgency }) : undefined} />
         {!day.items.length && <div className="rounded-2xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
           {canAdd ? <>Chưa có việc nào. Lập kế hoạch trước <b>{vnTime(day.plan_due)}</b> — qua giờ này mới lập sẽ tính <b>Lập muộn</b>.</> : 'Ngày này không có việc.'}
         </div>}
@@ -154,7 +155,7 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
   return (
     <div className="space-y-2">
       {sortItems(items).map((i) => {
-        const p = PRIORITIES[i.priority];
+        const p = URGENCY[urgencyOf(i)];
         const done = i.pct >= 100;
         const st = ITEM_STATUS[itemStatus(i)];
         return (
@@ -166,7 +167,8 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
               <div className="min-w-0 flex-1">
                 <p className={cn('font-medium leading-snug', done && 'text-muted-foreground line-through decoration-1')}>{i.title}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.short}</span>
+                  <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.label}</span>
+                  {i.priority === 'focus' && <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', PRIORITIES.focus.chip)}>⭐ Trọng tâm</span>}
                   <span className={cn('text-[11px] font-medium', st.cls)}>{st.label}</span>
                   {i.late_added && <span className="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">Phát sinh</span>}
                   {i.kr_title && <span className="max-w-[160px] truncate rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">↗ {i.kr_title}</span>}
@@ -190,6 +192,60 @@ export function ItemList({ items, onPick }: { items: K3dItem[]; onPick?: (i: K3d
   );
 }
 
+/** Reuses the same authorized item array; no extra read for matrix mode. */
+export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?: (i: K3dItem) => void; onMove?: (i: K3dItem, importance: K3dImportance, urgency: K3dUrgency) => void }) {
+  const [view, setView] = useState<'list' | 'matrix'>('list');
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = items.find(i => i.id === selectedId);
+  const move = (i: K3dItem, importance: K3dImportance, urgency: K3dUrgency) => {
+    if (importanceOf(i.priority) !== importance || urgencyOf(i) !== urgency) onMove?.(i, importance, urgency);
+    setDragId(null); setSelectedId(null);
+  };
+  return <div className="space-y-2">
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Chế độ xem 3K">
+      <Button size="sm" variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}>Danh sách</Button>
+      <Button size="sm" variant={view === 'matrix' ? 'secondary' : 'ghost'} aria-pressed={view === 'matrix'} onClick={() => setView('matrix')}>Biểu đồ Oxy</Button>
+    </div>
+    {view === 'list' ? <ItemList items={items} onPick={onPick} /> : <div className="rounded-xl border bg-card p-2 sm:p-4">
+      <p className="mb-2 text-xs font-medium text-muted-foreground">↑ Mức độ quan trọng</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 sm:gap-3">
+        {(['focus','normal'] as const).map(importance => <div key={importance} className="col-span-3 space-y-1.5">
+          <p className="text-xs font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p>
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
+            {URGENCY_ORDER.map(urgency => {
+              const cell = matrixItems(items, importance, urgency);
+              return <section key={urgency} aria-label={`${importance === 'focus' ? 'Trọng tâm' : 'Bình thường'} · ${URGENCY[urgency].label}`}
+                className={cn('min-h-28 min-w-0 rounded-lg border p-1.5 sm:p-2', URGENCY[urgency].chip, dragId && onMove && 'border-dashed')}
+                onDragOver={e => { if (dragId && onMove) e.preventDefault(); }}
+                onDrop={e => { if (!onMove || !dragId) return; e.preventDefault(); const i = items.find(x => x.id === dragId); if (i) move(i, importance, urgency); }}>
+                <p className="mb-1 text-[11px] font-semibold sm:text-xs">{cell.length} việc</p>
+                <div className="space-y-1">
+                  {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="min-w-0 rounded-md border bg-card text-card-foreground">
+                    <button type="button" disabled={!onPick} onClick={() => onPick?.(i)} className="block w-full min-w-0 break-words p-1.5 text-left text-[11px] leading-snug disabled:cursor-default sm:p-2 sm:text-xs">
+                      <span className={cn('block font-medium', i.pct >= 100 && 'line-through text-muted-foreground')}>{i.title}</span>
+                      <span className="mt-1 block text-[10px] tabular-nums text-muted-foreground">{Math.round(i.pct)}% · {ITEM_STATUS[itemStatus(i)].label}</span>
+                    </button>
+                    {onMove && <button type="button" className="w-full border-t p-1.5 text-[10px] font-medium text-primary sm:text-xs" onClick={() => setSelectedId(i.id)}>Đổi nhóm</button>}
+                  </div>)}
+                  {!cell.length && <p className="py-3 text-center text-[10px] opacity-70">—</p>}
+                </div>
+              </section>;
+            })}
+          </div>
+        </div>)}
+        {URGENCY_ORDER.map(u => <p key={u} className="text-center text-[11px] font-semibold sm:text-sm">{URGENCY[u].label}</p>)}
+      </div>
+      <p className="mt-2 text-right text-xs text-muted-foreground">Mức độ khẩn cấp →</p>
+      {onMove && <p className="mt-2 text-xs text-muted-foreground">Kéo thả trên máy tính hoặc chọn Đổi nhóm trên điện thoại.</p>}
+    </div>}
+    {selected && onMove && <Dialog open onOpenChange={o => { if (!o) setSelectedId(null); }}><DialogContent className={SHEET}>
+      <DialogHeader><DialogTitle>Đổi nhóm công việc</DialogTitle><DialogDescription>{selected.title}</DialogDescription></DialogHeader>
+      {(['focus','normal'] as const).map(importance => <div key={importance} className="space-y-2"><p className="text-sm font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p><div className="grid grid-cols-3 gap-2">{URGENCY_ORDER.map(urgency => <Button key={urgency} variant="outline" className={cn('min-h-11 whitespace-normal px-1 text-xs', URGENCY[urgency].chip)} onClick={() => move(selected, importance, urgency)}>{URGENCY[urgency].label}</Button>)}</div></div>)}
+    </DialogContent></Dialog>}
+  </div>;
+}
+
 function Chips<T extends string>({ value, options, onChange, label, className }: { value: T; options: { key: T; label: string; cls?: string }[]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
     <div role="radiogroup" aria-label={label} className={cn('flex flex-wrap gap-1.5', className)}>
@@ -208,7 +264,8 @@ function ItemForm({ item, presetKr = null, date, krs, marketing, onClose, onSave
   const [krId, setKrId] = useState<string | null>(item?.kr_id ?? preset?.id ?? null);
   const kf = krs.find((k) => k.id === krId) ?? null;
   const [title, setTitle] = useState(item?.title ?? preset?.title ?? '');
-  const [priority, setPriority] = useState<K3dPriority>(item?.priority ?? (preset ? 'high' : 'medium'));
+  const [importance, setImportance] = useState<K3dImportance>(item ? importanceOf(item.priority) : 'normal');
+  const [urgency, setUrgency] = useState<K3dUrgency>(item ? urgencyOf(item) : preset ? 'high' : 'medium');
   const [kind, setKind] = useState<K3dKind>(item?.kind ?? preset?.kind ?? 'done');
   const [start, setStart] = useState(item && needsStart(item.kind) ? String(item.start_value) : '');
   const [target, setTarget] = useState(item && item.kind !== 'done' && item.kind !== 'checklist' ? String(item.target) : '');
@@ -217,7 +274,7 @@ function ItemForm({ item, presetKr = null, date, krs, marketing, onClose, onSave
   const [confirmDel, setConfirmDel] = useState(false);
   const cleanSteps = steps.map((x) => x.trim()).filter(Boolean);
   const m = useMutation({
-    mutationFn: () => saveItem({ id: item?.id ?? null, date, title, kind, priority, unit, steps: cleanSteps, krId,
+    mutationFn: () => saveItem({ id: item?.id ?? null, date, title, kind, priority: legacyPriority(importance, urgency), urgency, unit, steps: cleanSteps, krId,
       start: needsStart(kind) ? Number(start) : 0, target: kind === 'done' || kind === 'checklist' ? null : Number(target) }),
     onSuccess: () => { toast.success(item ? 'Đã lưu việc' : 'Đã thêm việc'); onSaved(); onClose(); },
     onError: (e) => toast.error(k3dErr(e)),
@@ -229,7 +286,7 @@ function ItemForm({ item, presetKr = null, date, krs, marketing, onClose, onSave
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
-        <DialogHeader><DialogTitle>{item ? 'Sửa việc' : 'Thêm việc'}</DialogTitle><DialogDescription>Làm gì · đo bằng gì · ưu tiên mức nào</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{item ? 'Sửa việc' : 'Thêm việc'}</DialogTitle><DialogDescription>Làm gì · đo bằng gì · phân loại</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) m.mutate(); }}>
           {krs.length > 0 && <div className="space-y-1.5"><Label htmlFor="k3d-kf">Thuộc KF nào? <span className="font-normal text-muted-foreground">· từ Mục tiêu KG</span></Label>
             <select id="k3d-kf" value={krId ?? ''} className="h-11 w-full rounded-xl border bg-background px-3 text-sm" onChange={(e) => {
@@ -246,9 +303,15 @@ function ItemForm({ item, presetKr = null, date, krs, marketing, onClose, onSave
           <div className="space-y-1.5"><Label htmlFor="k3d-title">Làm gì? <span className="font-normal text-muted-foreground">· KF</span></Label>
             <Input id="k3d-title" autoFocus value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} placeholder="VD: Gọi 30 khách cũ khu vực Hà Nội" className="h-11" />
             <p className="text-[11px] text-muted-foreground">Ghi rõ làm gì, bao nhiêu: ✗ “Gọi data” → ✓ “Gọi 30 data mới”.</p></div>
-          <div className="space-y-1.5"><Label>Ưu tiên</Label>
-            <Chips label="Ưu tiên" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((k) => ({ key: k, label: PRIORITIES[k].short, cls: PRIORITIES[k].chip + ' font-semibold' }))} />
-            {priority === 'focus' && <p className="text-xs text-muted-foreground">Mũi khoan của ngày — tối đa 3 việc Trọng tâm.</p>}
+          <div className="space-y-3 rounded-xl border p-3">
+            <div className="space-y-1.5"><Label>Mức độ quan trọng</Label>
+              <Chips label="Mức độ quan trọng" value={importance} onChange={setImportance} options={[{key:'focus',label:'⭐ Trọng tâm',cls:PRIORITIES.focus.chip},{key:'normal',label:'Bình thường'}]} />
+              {importance === 'focus' && <p className="text-xs text-muted-foreground">Tối đa 3 việc Trọng tâm mỗi ngày.</p>}
+            </div>
+            <div className="space-y-1.5"><Label>Mức độ khẩn cấp</Label>
+              <Chips label="Mức độ khẩn cấp" value={urgency} onChange={setUrgency} options={[...URGENCY_ORDER].reverse().map(key => ({key,label:URGENCY[key].label,cls:URGENCY[key].chip}))} />
+              <p className="text-xs text-muted-foreground">{URGENCY[urgency].hint}.</p>
+            </div>
           </div>
           {kf ? <p className="rounded-xl bg-muted/60 px-3 py-2 text-sm">Đo bằng: <b>{KINDS[kind].icon} {KINDS[kind].label}</b>{unit ? ` · ${unit}` : ''} <span className="text-muted-foreground">— theo KF</span></p> :
           <div className="space-y-1.5"><Label>Đo bằng gì? <span className="font-normal text-muted-foreground">· KPI</span></Label>
@@ -329,14 +392,14 @@ function UpdateSheet({ item, onClose, onEdit, onSaved }: { item: K3dItem; onClos
   const done = () => { toast.success('Đã cập nhật'); onSaved(); onClose(); };
   const m = useMutation({ mutationFn: (v: number) => updateItem(item.id, v, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
   const chk = useMutation({ mutationFn: () => checkItem(item.id, ticks, note), onSuccess: done, onError: (e) => toast.error(k3dErr(e)) });
-  const p = PRIORITIES[item.priority];
+  const p = URGENCY[urgencyOf(item)];
   const unitLabel = item.unit ? ` (${item.unit})` : item.kind === 'money' || item.kind === 'budget' ? ' (đ)' : item.kind === 'percent' ? ' (%)' : item.kind === 'ratio' ? ' (x)' : '';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className={SHEET}>
         <DialogHeader>
           <DialogTitle className="pr-6 text-left leading-snug">{item.title}</DialogTitle>
-          <DialogDescription className="text-left"><span className={cn('mr-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{p.short}</span>
+          <DialogDescription className="text-left"><span className={cn('mr-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium', p.chip)}>{item.priority === 'focus' ? '⭐ Trọng tâm · ' : 'Bình thường · '}{p.label}</span>
             {KINDS[item.kind].icon} {targetText(item)}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -392,7 +455,7 @@ function CarrySheet({ items, onClose, onSaved }: { items: K3dItem[]; onClose: ()
             <label key={i.id} className="flex cursor-pointer items-start gap-3 rounded-xl border p-3">
               <input type="checkbox" className="mt-1 h-4 w-4" checked={sel.has(i.id)} onChange={() => toggle(i.id)} />
               <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{i.title}</span>
-                <span className="text-xs text-muted-foreground">{i.work_date.split('-').reverse().join('/')} · {PRIORITIES[i.priority].label} · {Math.round(i.pct)}%</span></span>
+                <span className="text-xs text-muted-foreground">{i.work_date.split('-').reverse().join('/')} · {i.priority === 'focus' ? 'Trọng tâm' : 'Bình thường'} · {URGENCY[urgencyOf(i)].label} · {Math.round(i.pct)}%</span></span>
             </label>
           ))}
         </div>

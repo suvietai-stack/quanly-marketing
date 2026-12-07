@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import type { K3dCloseState, K3dKind, K3dPlanState, K3dPriority } from './logic';
+import { urgencyOf, type K3dCloseState, type K3dKind, type K3dPlanState, type K3dPriority, type K3dImportance, type K3dUrgency } from './logic';
 
 // k3d_* RPCs are not in the generated types yet; every write is a SECURITY DEFINER RPC.
 const db = supabase as any;
@@ -7,7 +7,7 @@ export const k3dErr = (e: unknown) => (e as { message?: string })?.message || 'C
 
 export interface K3dItem {
   id: string; work_date: string; title: string; kind: K3dKind; steps: { t: string; d: boolean }[]; result_at: string | null;
-  start_value: number; target: number; current: number; unit: string | null; priority: K3dPriority; note: string | null;
+  start_value: number; target: number; current: number; unit: string | null; priority: K3dPriority; urgency?: K3dUrgency; note: string | null;
   vn: string | null; gb: string | null; carried_from: string | null; carried_to: string | null; kr_id: string | null; kr_title: string | null;
   created_at: string; late_added: boolean; pct: number;
 }
@@ -47,7 +47,7 @@ export interface K3dConfigRow {
 export interface K3dConfig { can_edit: boolean; rows: K3dConfigRow[]; units: { id: string; name: string; kind: string }[] }
 
 const n = (v: unknown) => Number(v ?? 0);
-const item = (x: any): K3dItem => ({ ...x, steps: Array.isArray(x.steps) ? x.steps : [], start_value: n(x.start_value), target: n(x.target), current: n(x.current), pct: n(x.pct) });
+const item = (x: any): K3dItem => ({ ...x, urgency: urgencyOf(x), steps: Array.isArray(x.steps) ? x.steps : [], start_value: n(x.start_value), target: n(x.target), current: n(x.current), pct: n(x.pct) });
 
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -83,12 +83,13 @@ export const saveConfig = (r: Omit<K3dConfigRow, 'unit_name'>) => call<void>('k3
 export const deleteConfig = (unit: string) => call<void>('k3d_config_delete', { _unit: unit });
 
 export interface K3dItemInput {
-  id: string | null; date: string; title: string; kind: K3dKind; start: number; target: number | null; unit: string; priority: K3dPriority; steps: string[]; krId: string | null;
+  id: string | null; date: string; title: string; kind: K3dKind; start: number; target: number | null; unit: string; priority: K3dPriority; urgency: K3dUrgency; steps: string[]; krId: string | null;
 }
-export const saveItem = (x: K3dItemInput) => call<string>('k3d_item_save', {
+export const saveItem = (x: K3dItemInput) => call<string>('k3d_item_save_classified', {
   _id: x.id, _date: x.date, _title: x.title, _kind: x.kind, _start: x.start, _target: x.target, _unit: x.unit, _priority: x.priority,
-  _steps: x.kind === 'checklist' ? x.steps : null, _kr_id: x.krId,
+  _steps: x.kind === 'checklist' ? x.steps : null, _kr_id: x.krId, _urgency: x.urgency,
 });
+export const classifyItem = (id: string, importance: K3dImportance, urgency: K3dUrgency) => call<void>('k3d_item_classify', { _id: id, _importance: importance, _urgency: urgency });
 export const checkItem = (id: string, done: boolean[], note: string) => call<void>('k3d_item_check', { _id: id, _done: done, _note: note });
 export const updateItem = (id: string, current: number, note: string) => call<void>('k3d_item_update', { _id: id, _current: current, _note: note });
 export const deleteItem = (id: string) => call<void>('k3d_item_delete', { _id: id });
