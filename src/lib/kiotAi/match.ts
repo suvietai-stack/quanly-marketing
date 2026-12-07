@@ -75,6 +75,10 @@ export interface KiotAiMatch {
   confidence: number;
   reason: string;
   via: MatchVia;
+  imageScore?: number | null;
+  nameScore?: number;
+  /** Internal ranking only; cleared from client results. */
+  screeningScore?: number;
 }
 
 /** A web reference ("Tham khảo trên mạng"): what sellers call the item, with a picture. */
@@ -87,6 +91,9 @@ export interface KiotAiScanResult {
   webNames: string[];
   webRefs: WebRef[];
   searched: number;
+  webSource?: 'google' | 'openai' | 'none';
+  webSourceCount?: number;
+  partial?: boolean;
 }
 
 export const MAX_WEB_REFS = 3;
@@ -375,4 +382,71 @@ export function needsWebSearch(matches: KiotAiMatch[]): boolean {
 /** Client-side guard for the photo we send: small JPEG data URL. */
 export function isScanPhoto(dataUrl: string): boolean {
   return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) && dataUrl.length <= 4_500_000;
+}
+
+/** Evidence from an actual provider response, not URLs invented by the model. */
+export interface WebEvidence { name: string; url: string; imageUrl: string | null }
+export function collectEvidence(values: unknown[], limit = 20): WebEvidence[] {
+  const seen = new Set<string>(), out: WebEvidence[] = [];
+  for (const x of values) {
+    if (!x || typeof x !== 'object') continue;
+    const r = x as Record<string, unknown>;
+    const url = httpsUrl(r.url), name = clean(r.name, 180);
+    if (!url || !name) continue;
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase().replace(/^www\./,'');
+    // One independent host counts once; mirrored links and repeated pages cannot inflate consensus.
+    if (seen.has(host)) continue;
+    seen.add(host); out.push({ name, url, imageUrl: httpsUrl(r.imageUrl) });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+export function googleWebEvidence(raw: unknown): { refs: WebEvidence[]; labels: string[] } {
+  const data = raw as {responses?: Array<{webDetection?: {pagesWithMatchingImages?: Array<{url?: string; pageTitle?: string; fullMatchingImages?: Array<{url?: string}>; partialMatchingImages?: Array<{url?: string}>}>; webEntities?: Array<{description?: string}>; bestGuessLabels?: Array<{label?: string}>}}>};
+  const w = data?.responses?.[0]?.webDetection;
+  return {
+    refs: collectEvidence((w?.pagesWithMatchingImages ?? []).map(p => ({name:p.pageTitle?.replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&'),url:p.url,imageUrl:p.fullMatchingImages?.[0]?.url ?? p.partialMatchingImages?.[0]?.url}))),
+    labels: searchTerms((w?.bestGuessLabels ?? []).map(x => clean(x.label)), (w?.webEntities ?? []).map(x => clean(x.description))),
+  };
+}
+/** Read real citations from Responses API, never the model's self-reported links. */
+export function responseWebEvidence(raw: unknown): WebEvidence[] {
+  const r = raw as {output?: Array<{content?: Array<{annotations?: Array<{type?: string;url?: string;title?: string}>}>;action?: {sources?: Array<{url?: string;title?: string}>}}>};
+  return collectEvidence((r?.output ?? []).flatMap(o => [
+    ...(o.content ?? []).flatMap(c => (c.annotations ?? []).filter(a => a.type === 'url_citation').map(a => ({name:a.title,url:a.url}))),
+    ...(o.action?.sources ?? []).map(a => ({name:a.title,url:a.url})),
+  ]));
+}
+/** Interleave all sources before limiting, and allow name-only rows in the pool. */
+export function hybridCandidates(sources: KiotProductRow[][], limit: number): KiotProductRow[] {
+  const out: KiotProductRow[] = [], seen = new Set<string>();
+  for(let i=0; out.length<limit && sources.some(s=>i<s.length);i++) for(const source of sources) {
+    const r=source[i]; if(!r || seen.has(r.code.toLowerCase())) continue;
+    seen.add(r.code.toLowerCase()); out.push(r); if(out.length>=limit) break;
+  }
+  return out;
+}
+/** 70% image + 30% name. Missing image evidence cannot become a strong result. */
+export function hybridVerdicts(raw: string | null | undefined, rows: KiotProductRow[], via: MatchVia, verified: boolean): KiotAiMatch[] {
+  const obj=parseJsonObject(raw);
+  const values=Array.isArray(obj?.matches)?obj.matches:[];
+  const byCode=new Map(rows.map(r=>[r.code.toLowerCase(),r])), seen=new Set<string>();
+  const out: KiotAiMatch[]=[];
+  const validScore=(v:unknown):v is number=>typeof v==='number' && Number.isFinite(v) && v>=0 && v<=100;
+  for(const value of values){
+    if(!value || typeof value!=='object') continue;
+    const x=value as Record<string,unknown>, code=clean(x.code,100).toLowerCase(), row=byCode.get(code);
+    if(!row || seen.has(code) || typeof x.same_type!=='boolean' || !validScore(x.name_score)) continue;
+    const imageScore=row.image_url && validScore(x.image_score) ? x.image_score : null;
+    let confidence=imageScore===null ? Math.min(50,Math.round(x.name_score*0.5)) : Math.round(imageScore*0.7+x.name_score*0.3);
+    if(imageScore!==null && imageScore<70) confidence=Math.min(confidence,69);
+    if(!x.same_type) confidence=Math.min(confidence,OTHER_TYPE_CAP);
+    const screeningScore=confidence;
+    if(!verified) confidence=Math.min(confidence,69);
+    const reason=(imageScore===null?'Chưa kiểm chứng bằng ảnh. ': '')+clean(x.reason,200);
+    const match=toMatches([{code:row.code,confidence,reason}], [row],via)[0];
+    if(match){out.push({...match,imageScore:verified?imageScore:null,nameScore:x.name_score,...(!verified?{screeningScore}: {})});seen.add(code);}
+  }
+  return out.sort((a,b)=>b.confidence-a.confidence);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { AlertCircle, Camera, ChevronRight, Globe, ImagePlus, Package, ScanLine, X } from 'lucide-react';
@@ -10,29 +10,6 @@ import { indexKiotAiVisual, kiotAiVisualStats, scanKiotAi, searchKiotAiByName } 
 import './kiotAi.css';
 
 const MB = 12;
-
-function SampleVase({ small = false }: { small?: boolean }) {
-  const id = useId();
-  return <svg viewBox="0 0 200 230" fill="none" role="img" aria-label="Hình minh họa một bình hoa men lam"
-    className={cn('drop-shadow-xl', small ? 'h-24 w-20' : 'h-[75%] max-h-64 w-auto max-w-[75%]')}>
-    <defs>
-      <linearGradient id={id + "-glaze"} x1="36" y1="40" x2="161" y2="188" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#fafbff" /><stop offset=".53" stopColor="#d8e5f2" /><stop offset=".82" stopColor="#f9fbff" /><stop offset="1" stopColor="#bac9d9" />
-      </linearGradient>
-      <linearGradient id={id + "-shadow"} x1="0" y1="0" x2="1" y2="0">
-        <stop stopColor="#123e67" stopOpacity=".28"/><stop offset=".5" stopColor="#123e67" stopOpacity="0"/><stop offset="1" stopColor="#123e67" stopOpacity=".13"/>
-      </linearGradient>
-    </defs>
-    <ellipse cx="100" cy="210" rx="61" ry="11" fill="#16395D" fillOpacity=".15" />
-    <path d="M82 33v29c0 7-7 14-16 22-18 16-27 37-26 62 2 34 20 56 60 56s58-22 60-56c1-25-8-46-26-62-9-8-16-15-16-22V33" fill={`url(#${id}-glaze)`} stroke="#7894B0" strokeWidth="2.5" />
-    <path d="M82 33v29c0 7-7 14-16 22-18 16-27 37-26 62 2 34 20 56 60 56s58-22 60-56c1-25-8-46-26-62-9-8-16-15-16-22V33" fill={`url(#${id}-shadow)`}/>
-    <ellipse cx="100" cy="33" rx="18" ry="6" fill="#244F78"/><ellipse cx="100" cy="32" rx="13" ry="3.5" fill="#E2EAF4"/>
-    <path d="M49 122c27 13 64 14 102 0M52 159c30 9 64 9 96 0" stroke="#376E9E" strokeWidth="4" strokeOpacity=".7"/>
-    <path d="M98 106c-7 6-18 20-15 37 8-4 15-13 17-23 0 15 6 24 16 27 0-16-6-32-18-41Z" fill="#386D9A" fillOpacity=".85"/>
-    <path d="M74 135c-17-9-23-18-24-28M126 135c16-9 21-18 23-28" stroke="#376E9E" strokeWidth="3" strokeLinecap="round"/>
-    <path d="M88 180c8 4 16 5 25 0M90 46h20" stroke="#376E9E" strokeWidth="3" strokeLinecap="round"/>
-  </svg>;
-}
 
 const money = (v: number | null) => v == null ? 'Chưa có' : v.toLocaleString('vi-VN') + ' đ';
 const stock = (v: number | null) => v == null ? 'Chưa có' : v > 0 ? `${v.toLocaleString('vi-VN')} còn` : 'Hết hàng';
@@ -49,9 +26,9 @@ async function photoDataUrl(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function ProductThumb({ url, small = false }: { url: string | null; small?: boolean }) {
+function ProductThumb({ url }: { url: string | null; small?: boolean }) {
   return url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-    : <SampleVase small={small} />;
+    : <div className="flex flex-col items-center justify-center gap-1 text-muted-foreground"><Package className="h-6 w-6"/><span className="text-[10px]">Chưa có ảnh</span></div>;
 }
 
 function MatchCard({ match, index, onOpen }: { match: KiotAiMatch; index: number; onOpen: () => void }) {
@@ -181,8 +158,8 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
     setSelected(null);
     setError(null);
     setPhase('scanning');
-    setStep('AI đang xem ảnh và so với hàng KiotViet…');
-    const slow = setTimeout(() => { if (runRef.current === run) setStep('Chưa thấy mã chắc chắn, đang tìm tên gọi trên web rồi tra lại…'); }, 15000);
+    setStep('AI đang tìm tên gọi trên web và đối chiếu KiotViet…');
+    const slow = setTimeout(() => { if (runRef.current === run) setStep('Đang đối chiếu tên và ảnh các mã KiotViet…'); }, 15000);
     try {
       const photo = await photoDataUrl(file);
       photoRef.current = photo;
@@ -285,7 +262,7 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
           <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={() => galleryRef.current?.click()}><ImagePlus className="mr-2 h-4 w-4" /> Đổi ảnh</Button>
         </div>
       </div>}
-      {scanned && <p className="text-center text-xs text-muted-foreground">Thường mất 10–40 giây.</p>}
+      {scanned && <p className="text-center text-xs text-muted-foreground">Đang tìm nguồn tham chiếu và so khớp sản phẩm.</p>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><p>{error}</p>
       </div>}
@@ -314,9 +291,11 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
         <p className="text-sm text-muted-foreground">Đã so {result.searched} mã KiotViet. Thử chụp rõ hơn, đủ sáng, chụp thẳng sản phẩm.</p>
       </div>}
       {best && weak && <p className="text-xs leading-relaxed text-muted-foreground">Độ khớp còn thấp: hãy đối chiếu ảnh và mã trước khi báo khách.</p>}
-      {weak && result.webRefs.length > 0 && <div className="space-y-2 pt-2">
-        <h3 className="flex items-center gap-2 text-base font-semibold"><Globe className="h-4 w-4 text-muted-foreground" /> Tham khảo trên mạng</h3>
-        {result.webRefs.map(r => <WebRefCard key={r.name} item={r} active={byName?.name === r.name} onPick={() => lookupName(r.name)} />)}
+      {result.partial && <p className="text-xs text-amber-700 dark:text-amber-400">Một phần ảnh chưa kiểm chứng được. Hãy đối chiếu mã trước khi sử dụng.</p>}
+      {result.webRefs.length > 0 && <div className="space-y-2 pt-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold"><Globe className="h-4 w-4 text-muted-foreground" /> Tham khảo trên mạng · {result.webSourceCount ?? result.webRefs.length} nguồn</h3>
+        <p className="text-xs text-muted-foreground">{result.webSource === 'google' ? 'Google Vision · nguồn ảnh tương đồng (có thể bổ sung tìm kiếm web)' : 'OpenAI tìm kiếm web theo mô tả ảnh'}{result.webNames.length ? ' · '+result.webNames.slice(0,5).join(' · ') : ''}</p>
+        {result.webRefs.map(r => <WebRefCard key={r.url ?? r.name} item={r} active={byName?.name === r.name} onPick={() => lookupName(r.name)} />)}
       </div>}
       {byName && <div className="space-y-2 pt-1" aria-live="polite">
         <h3 className="text-sm font-semibold">Tra KiotViet theo tên “{byName.name}”</h3>
@@ -346,6 +325,7 @@ export function KiotAiPage({ isAdmin = false }: { isAdmin?: boolean }) {
             <div className="flex items-center justify-between gap-3 py-3"><dt className="text-muted-foreground">Giá bán</dt><dd>{money(selected.price)}</dd></div>
             <div className="flex items-center justify-between gap-3 py-3"><dt className="text-muted-foreground">Tồn kho</dt><dd>{stock(selected.onHand)}</dd></div>
           </dl>
+          {selected.nameScore != null && <div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-lg border p-2">Tên: {selected.nameScore}%</div><div className="rounded-lg border p-2">Ảnh: {selected.imageScore == null ? 'Chưa kiểm chứng' : selected.imageScore+'%'}</div></div>}
           {selected.reason && <p className="text-sm leading-relaxed text-muted-foreground">{selected.reason}</p>}
           <p className="text-xs text-muted-foreground">Giá và tồn kho theo lần đồng bộ KiotViet gần nhất.</p>
           <Button variant="outline" className="h-12 w-full rounded-xl" onClick={() => setSelected(null)}>Đóng</Button>
