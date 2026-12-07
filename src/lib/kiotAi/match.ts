@@ -77,6 +77,8 @@ export interface KiotAiMatch {
   via: MatchVia;
   imageScore?: number | null;
   nameScore?: number;
+  /** Internal ranking only; cleared from client results. */
+  screeningScore?: number;
 }
 
 /** A web reference ("Tham khảo trên mạng"): what sellers call the item, with a picture. */
@@ -438,12 +440,13 @@ export function hybridVerdicts(raw: string | null | undefined, rows: KiotProduct
     if(!row || seen.has(code) || typeof x.same_type!=='boolean' || !validScore(x.name_score)) continue;
     const imageScore=row.image_url && validScore(x.image_score) ? x.image_score : null;
     let confidence=imageScore===null ? Math.min(50,Math.round(x.name_score*0.5)) : Math.round(imageScore*0.7+x.name_score*0.3);
-    if(!verified) confidence=Math.min(confidence,69);
     if(imageScore!==null && imageScore<70) confidence=Math.min(confidence,69);
     if(!x.same_type) confidence=Math.min(confidence,OTHER_TYPE_CAP);
+    const screeningScore=confidence;
+    if(!verified) confidence=Math.min(confidence,69);
     const reason=(imageScore===null?'Chưa kiểm chứng bằng ảnh. ': '')+clean(x.reason,200);
     const match=toMatches([{code:row.code,confidence,reason}], [row],via)[0];
-    if(match){out.push({...match,imageScore:verified?imageScore:null,nameScore:x.name_score});seen.add(code);}
+    if(match){out.push({...match,imageScore:verified?imageScore:null,nameScore:x.name_score,...(!verified?{screeningScore}: {})});seen.add(code);}
   }
   return out.sort((a,b)=>b.confidence-a.confidence);
 }

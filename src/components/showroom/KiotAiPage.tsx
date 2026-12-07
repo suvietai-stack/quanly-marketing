@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { AlertCircle, Camera, ChevronRight, Globe, ImagePlus, Package, ScanLine, X } from 'lucide-react';
@@ -10,29 +10,6 @@ import { indexKiotAiVisual, kiotAiVisualStats, scanKiotAi, searchKiotAiByName } 
 import './kiotAi.css';
 
 const MB = 12;
-
-function SampleVase({ small = false }: { small?: boolean }) {
-  const id = useId();
-  return <svg viewBox="0 0 200 230" fill="none" role="img" aria-label="Hình minh họa một bình hoa men lam"
-    className={cn('drop-shadow-xl', small ? 'h-24 w-20' : 'h-[75%] max-h-64 w-auto max-w-[75%]')}>
-    <defs>
-      <linearGradient id={id + "-glaze"} x1="36" y1="40" x2="161" y2="188" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#fafbff" /><stop offset=".53" stopColor="#d8e5f2" /><stop offset=".82" stopColor="#f9fbff" /><stop offset="1" stopColor="#bac9d9" />
-      </linearGradient>
-      <linearGradient id={id + "-shadow"} x1="0" y1="0" x2="1" y2="0">
-        <stop stopColor="#123e67" stopOpacity=".28"/><stop offset=".5" stopColor="#123e67" stopOpacity="0"/><stop offset="1" stopColor="#123e67" stopOpacity=".13"/>
-      </linearGradient>
-    </defs>
-    <ellipse cx="100" cy="210" rx="61" ry="11" fill="#16395D" fillOpacity=".15" />
-    <path d="M82 33v29c0 7-7 14-16 22-18 16-27 37-26 62 2 34 20 56 60 56s58-22 60-56c1-25-8-46-26-62-9-8-16-15-16-22V33" fill={`url(#${id}-glaze)`} stroke="#7894B0" strokeWidth="2.5" />
-    <path d="M82 33v29c0 7-7 14-16 22-18 16-27 37-26 62 2 34 20 56 60 56s58-22 60-56c1-25-8-46-26-62-9-8-16-15-16-22V33" fill={`url(#${id}-shadow)`}/>
-    <ellipse cx="100" cy="33" rx="18" ry="6" fill="#244F78"/><ellipse cx="100" cy="32" rx="13" ry="3.5" fill="#E2EAF4"/>
-    <path d="M49 122c27 13 64 14 102 0M52 159c30 9 64 9 96 0" stroke="#376E9E" strokeWidth="4" strokeOpacity=".7"/>
-    <path d="M98 106c-7 6-18 20-15 37 8-4 15-13 17-23 0 15 6 24 16 27 0-16-6-32-18-41Z" fill="#386D9A" fillOpacity=".85"/>
-    <path d="M74 135c-17-9-23-18-24-28M126 135c16-9 21-18 23-28" stroke="#376E9E" strokeWidth="3" strokeLinecap="round"/>
-    <path d="M88 180c8 4 16 5 25 0M90 46h20" stroke="#376E9E" strokeWidth="3" strokeLinecap="round"/>
-  </svg>;
-}
 
 const money = (v: number | null) => v == null ? 'Chưa có' : v.toLocaleString('vi-VN') + ' đ';
 const stock = (v: number | null) => v == null ? 'Chưa có' : v > 0 ? `${v.toLocaleString('vi-VN')} còn` : 'Hết hàng';
@@ -49,7 +26,7 @@ async function photoDataUrl(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function ProductThumb({ url, small = false }: { url: string | null; small?: boolean }) {
+function ProductThumb({ url }: { url: string | null; small?: boolean }) {
   return url ? <img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
     : <div className="flex flex-col items-center justify-center gap-1 text-muted-foreground"><Package className="h-6 w-6"/><span className="text-[10px]">Chưa có ảnh</span></div>;
 }

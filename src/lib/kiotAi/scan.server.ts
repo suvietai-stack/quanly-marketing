@@ -152,13 +152,13 @@ async function rankPool(key:string,photo:string,rows:KiotProductRow[],names:stri
   // Low-detail scores are capped for display, but use raw evidence for selection.
   const sorted=screens.sort((a,b)=>{
     const ar=a.nameScore??0,br=b.nameScore??0;
-    return b.confidence-a.confidence || br-ar;
+    return (b.screeningScore??b.confidence)-(a.screeningScore??a.confidence) || br-ar;
   });
   const finalists=sorted.slice(0,VERIFY_COUNT).map(x=>rows.find(r=>r.code===x.code)!).filter(Boolean);
   let verified:KiotAiMatch[]=[];
   if(finalists.length)try{verified=await judgeHybrid(key,photo,finalists,names,via,true);if(verified.length<finalists.length)partial=true;}catch{partial=true;}
   const verifiedCodes=new Set(verified.map(x=>x.code.toLowerCase()));
-  const weak=screens.filter(x=>!verifiedCodes.has(x.code.toLowerCase())).map(x=>({...x,confidence:Math.min(x.confidence,50),reason:'Chưa kiểm chứng ảnh độ nét cao. '+x.reason}));
+  const weak=screens.filter(x=>!verifiedCodes.has(x.code.toLowerCase())).map(({screeningScore: _score,...x})=>({...x,confidence:Math.min(x.confidence,50),reason:'Chưa kiểm chứng ảnh độ nét cao. '+x.reason}));
   return {matches:mergeMatches(verified,weak),partial};
 }
 
