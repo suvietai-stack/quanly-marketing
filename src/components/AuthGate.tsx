@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import { useStore } from "@/lib/store";
+import { storeScopeForPath } from "@/lib/storeScope";
 import { useQueryClient } from '@tanstack/react-query';
 import { PRESENCE_HEARTBEAT_MS, shouldTouchPresence } from '@/lib/presence';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   );
 
   const initStore = useStore((s) => s.init);
+  const setStoreScope = useStore((s) => s.setScope);
+
+  // Scope before initialization so deep links never start the global read first.
+  useEffect(() => { setStoreScope(storeScopeForPath(path)); }, [path, setStoreScope]);
 
   useEffect(() => {
     init();

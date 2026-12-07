@@ -1,5 +1,6 @@
 import { createCoalescer } from "./singleFlight";
 import { readAllPages, isTransientStoreRead } from "./storeRead";
+import { mapStoreReads, storeKeysForScope, type StoreScope } from "./storeScope";
 import { create } from "zustand";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -975,6 +976,7 @@ interface State {
   loaded: boolean;
   initialized: boolean;
   init: () => Promise<void>;
+  setScope: (scope: StoreScope) => void;
   reload: () => Promise<void>;
   _load: (uid: string) => Promise<void>;
   add: <K extends keyof Collections>(key: K, item: Collections[K]) => void;
@@ -1216,12 +1218,21 @@ const emptyCollections = (): { [K in CollectionKey]: Collections[K][] } => ({
 });
 
 let storeUser: string | null = null;
-const storeLoads = createCoalescer<string>((uid) => useStore.getState()._load(uid));
+let storeScope: StoreScope = 'all'; // direct legacy/test consumers retain full loading
+let generation = 0;
+let activeRead: AbortController | null = null;
+function invalidateStoreRead() {
+  generation++;
+  activeRead?.abort();
+  activeRead = null;
+}
+const storeLoads = createCoalescer<number>(async (g) => {
+  if (g === generation && storeUser && storeScope !== 'none') await useStore.getState()._load(storeUser);
+});
 
-async function loadAllFromSupabase(previous: Pick<State, CollectionKey | "plans" | "topics">) {
+async function loadAllFromSupabase(previous: Pick<State, CollectionKey | "plans" | "topics">, scope: StoreScope, abort: AbortSignal) {
   const failures: string[] = [];
-  const results = await Promise.all(
-    COLLECTION_KEYS.map(async (key) => {
+  const results = await mapStoreReads(storeKeysForScope(COLLECTION_KEYS, scope), async (key) => {
       const table = TABLE_FOR[key];
       let data: any[];
       try {
@@ -1229,7 +1240,7 @@ async function loadAllFromSupabase(previous: Pick<State, CollectionKey | "plans"
           .from(table)
           .select(key === 'orders' ? 'id, data, created_at, updated_at, created_by, workflow_kind' : 'id, data')
           .order("created_at", { ascending: false }).order("id")
-          .range(from, to).abortSignal(signal));
+          .range(from, to).abortSignal(signal), 500, 20000, abort);
       } catch (error) {
         failures.push(table);
         return [key, isTransientStoreRead(error) ? previous[key] : []] as const;
@@ -1251,10 +1262,11 @@ async function loadAllFromSupabase(previous: Pick<State, CollectionKey | "plans"
         items = items.map((t: any) => ({ ...t, status: normalizeTaskStatus(t.status) }));
       }
       return [key, items] as const;
-    }),
-  );
+    }, abort);
+  const collections = Object.fromEntries(results) as Partial<{ [K in CollectionKey]: Collections[K][] }>;
+  if (scope !== 'all') return { ...collections, plans: previous.plans, topics: previous.topics, readFailures: failures };
   const cat = await readAllPages<any>((from, to, signal) => (supabase as any).from("catalogs")
-    .select("scope, items").order("scope").range(from, to).abortSignal(signal))
+    .select("scope, items").order("scope").range(from, to).abortSignal(signal), 500, 20000, abort)
     .then(data => ({ data, error: null as unknown })).catch(error => ({ data: null, error }));
   const retainCatalog = cat.error && isTransientStoreRead(cat.error);
   const catMap: Record<string, string[]> = { plans: retainCatalog ? previous.plans : [], topics: retainCatalog ? previous.topics : [] };
@@ -1262,7 +1274,6 @@ async function loadAllFromSupabase(previous: Pick<State, CollectionKey | "plans"
   for (const row of cat.data ?? []) {
     catMap[(row as any).scope] = ((row as any).items as string[]) ?? [];
   }
-  const collections = Object.fromEntries(results) as Partial<{ [K in CollectionKey]: Collections[K][] }>;
   return { ...collections, plans: catMap.plans ?? [], topics: catMap.topics ?? [], readFailures: failures };
 }
 
@@ -1330,42 +1341,71 @@ export const useStore = create<State>((set, get) => ({
   loaded: false,
   initialized: false,
 
+  setScope: (scope) => {
+    if (storeScope === scope) return;
+    storeScope = scope;
+    invalidateStoreRead();
+    set({ loaded: false });
+    if (get().initialized && storeUser && scope !== 'none') void storeLoads.join(generation);
+  },
+
   init: async () => {
     if (get().initialized) return;
     set({ initialized: true });
+    const syncSession = (uid: string | null, updated = false) => {
+      if (uid === storeUser && !updated) return;
+      const changed = uid !== storeUser;
+      invalidateStoreRead();
+      storeUser = uid;
+      if (changed) set({ ...emptyCollections(), plans: [], topics: [], loaded: false });
+      else set({ loaded: false });
+      const g = generation;
+      if (uid && storeScope !== 'none') setTimeout(() => {
+        if (g === generation && !get().loaded) void storeLoads.join(g);
+      }, 0);
+    };
+    // Subscribe once. Token refresh does not reload collections.
+    let authEventSeen = false;
     supabase.auth.onAuthStateChange((event, session) => {
-      const uid = session?.user?.id ?? null;
-      if (session && uid) {
-        // Làm mới token hằng giờ không cần tải lại 18 bảng; chỉ tải khi đổi người dùng.
-        if (uid !== storeUser || event === 'USER_UPDATED') { if (uid !== storeUser) set({ ...emptyCollections(), plans: [], topics: [], loaded: false }); storeUser = uid; setTimeout(() => void storeLoads.join(uid), 0); }
-      } else {
-        storeUser = null;
-        set({ ...emptyCollections(), plans: [], topics: [], loaded: false });
-      }
+      authEventSeen = true;
+      syncSession(session?.user?.id ?? null, event === 'USER_UPDATED');
     });
-    // Keep `people` in sync with the auth users list (single source of truth).
-    useAuth.subscribe(() => recomputePeople());
+    // People depend only on directory and role data, not every access/status update.
+    useAuth.subscribe((state, prev) => {
+      if (state.users !== prev.users || state.roles !== prev.roles) recomputePeople();
+    });
     recomputePeople();
     const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) { storeUser = session.user.id; await storeLoads.join(session.user.id); }
+    if (!authEventSeen) syncSession(session?.user?.id ?? null);
+    if (storeUser && storeScope !== 'none') await storeLoads.join(generation);
   },
 
   reload: async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) await storeLoads.refresh(session.user.id);
+    if (session?.user?.id === storeUser && storeUser && storeScope !== 'none') await storeLoads.refresh(generation);
   },
 
   _load: async (uid: string) => {
+    if (uid !== storeUser || storeScope === 'none') return;
+    const g = generation;
+    const scope = storeScope;
+    const controller = new AbortController();
+    activeRead = controller;
     try {
-      const { readFailures, ...next } = await loadAllFromSupabase(get());
-      if (storeUser !== uid) return;
+      const { readFailures, ...next } = await loadAllFromSupabase(get(), scope, controller.signal);
+      if (storeUser !== uid || generation !== g || controller.signal.aborted) return;
       set({ ...next, loaded: true });
-      if (readFailures.length) toast.error(`Không tải được ${readFailures.length} nhóm dữ liệu. Vui lòng tải lại; dữ liệu cũ chỉ được giữ khi lỗi kết nối tạm thời.`);
+      if (readFailures.length) {
+        console.warn('Store read failed (table names only):', readFailures);
+        toast.error(`Không tải được ${readFailures.length} nhóm dữ liệu. Vui lòng tải lại; dữ liệu cũ chỉ được giữ khi lỗi kết nối tạm thời.`);
+      }
       recomputePeople();
     } catch (e: any) {
-      if (storeUser !== uid) return;
+      if (storeUser !== uid || generation !== g || controller.signal.aborted) return;
       console.error("Reload store failed", e);
       set({ loaded: true });
+    } finally {
+      if (activeRead === controller) activeRead = null;
     }
   },
 
