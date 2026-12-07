@@ -221,6 +221,10 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
   const [view, setView] = useState<'list' | 'matrix'>('list');
   const [dragId, setDragId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const viewing = items.find(i => i.id === viewId);
+  /** Bấm việc trên biểu đồ: có quyền sửa thì mở như danh sách, chỉ xem thì mở chi tiết. */
+  const open = (i: K3dItem) => onPick ? onPick(i) : setViewId(i.id);
   const selected = items.find(i => i.id === selectedId);
   const move = (i: K3dItem, importance: K3dImportance, urgency: K3dUrgency) => {
     if (importanceOf(i.priority) !== importance || urgencyOf(i) !== urgency) onMove?.(i, importance, urgency);
@@ -252,7 +256,7 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
               </div>
               <div className="mt-1 min-w-0 space-y-0.5">
                 {cell.map(i => <div key={i.id} draggable={!!onMove} onDragStart={e => { e.dataTransfer.setData('text/plain', i.id); e.dataTransfer.effectAllowed = 'move'; setDragId(i.id); }} onDragEnd={() => setDragId(null)} className="flex min-w-0 items-center rounded hover:bg-muted/60">
-                  <button type="button" title={`${i.title} · ${Math.round(i.pct)}%`} disabled={!onPick} onClick={() => onPick?.(i)} className="flex min-w-0 flex-1 items-center gap-1 py-0.5 pl-0.5 text-left text-[11px] leading-tight disabled:cursor-default @lg:text-xs">
+                  <button type="button" title={`${i.title} · ${Math.round(i.pct)}%`} onClick={() => open(i)} className="flex min-w-0 flex-1 items-center gap-1 py-0.5 pl-0.5 text-left text-[11px] leading-tight @lg:text-xs">
                     {i.pct >= 100 ? <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" aria-hidden /> : <Circle className="h-3 w-3 shrink-0 text-muted-foreground/40" aria-hidden />}
                     <span className={cn('min-w-0 flex-1 truncate', i.pct >= 100 && 'text-muted-foreground')}>{i.title}</span>
                     <span className="hidden shrink-0 tabular-nums text-muted-foreground @lg:inline">{Math.round(i.pct)}%</span>
@@ -264,8 +268,12 @@ export function ItemViews({ items, onPick, onMove }: { items: K3dItem[]; onPick?
           }),
         ])}
       </div>
-      <p className="text-[11px] text-muted-foreground">Ô 1 → 6 là thứ tự nên làm. Bấm việc để xem chi tiết{onMove ? ', ⇄ hoặc kéo thả để đổi ô' : ''}.</p>
+      <p className="text-[11px] text-muted-foreground">Ô 1 → 6 là thứ tự nên làm. Bấm vào việc để mở{onMove ? ', ⇄ hoặc kéo thả để đổi ô' : ''}.</p>
     </div>}
+    {viewing && <Dialog open onOpenChange={o => { if (!o) setViewId(null); }}><DialogContent className={SHEET}>
+      <DialogHeader><DialogTitle>Chi tiết việc</DialogTitle><DialogDescription>{OXY_CELL[`${importanceOf(viewing.priority)}-${urgencyOf(viewing)}`].no}. {OXY_CELL[`${importanceOf(viewing.priority)}-${urgencyOf(viewing)}`].name}</DialogDescription></DialogHeader>
+      <ItemList items={[viewing]} />
+    </DialogContent></Dialog>}
     {selected && onMove && <Dialog open onOpenChange={o => { if (!o) setSelectedId(null); }}><DialogContent className={SHEET}>
       <DialogHeader><DialogTitle>Đổi nhóm công việc</DialogTitle><DialogDescription>{selected.title}</DialogDescription></DialogHeader>
       {(['focus','normal'] as const).map(importance => <div key={importance} className="space-y-2"><p className="text-sm font-semibold">{importance === 'focus' ? '⭐ Trọng tâm' : 'Bình thường'}</p><div className="grid grid-cols-3 gap-2">{OXY_COLS.map(urgency => <Button key={urgency} variant="outline" className={cn('min-h-11 whitespace-normal px-1 text-xs', URGENCY[urgency].chip)} onClick={() => move(selected, importance, urgency)}>{URGENCY[urgency].label}</Button>)}</div></div>)}
