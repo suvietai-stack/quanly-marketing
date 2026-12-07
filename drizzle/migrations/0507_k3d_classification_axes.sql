@@ -69,7 +69,9 @@ BEGIN
     VALUES (uid,t,i.title,i.kind,i.start_value,i.target,
       CASE WHEN i.kind IN ('max','budget') THEN 0 ELSE i.current END,i.unit,
       CASE WHEN i.priority='focus' AND (SELECT count(*) FROM public.k3d_items x WHERE x.user_id=uid AND x.work_date=t AND x.priority='focus') >= 3
-        THEN coalesce(i.focus_urgency,'medium') ELSE i.priority END,i.steps,i.kr_id,i.id, i.focus_urgency);
+        THEN coalesce(i.focus_urgency,'medium') ELSE i.priority END,i.steps,i.kr_id,i.id,
+      CASE WHEN i.priority='focus' AND (SELECT count(*) FROM public.k3d_items x WHERE x.user_id=uid AND x.work_date=t AND x.priority='focus') < 3
+        THEN i.focus_urgency END);
     UPDATE public.k3d_items SET carried_to=t WHERE id=i.id;
     n := n + 1;
   END LOOP;
