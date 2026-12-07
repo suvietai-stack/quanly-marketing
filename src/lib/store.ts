@@ -1361,7 +1361,7 @@ export const useStore = create<State>((set, get) => ({
       else set({ loaded: false });
       const g = generation;
       if (uid && storeScope !== 'none') setTimeout(() => {
-        if (g === generation) void storeLoads.join(g);
+        if (g === generation && !get().loaded) void storeLoads.join(g);
       }, 0);
     };
     // Subscribe once. Token refresh does not reload collections.
