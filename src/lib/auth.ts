@@ -1,4 +1,5 @@
 import { createCoalescer } from "./singleFlight";
+import { authRead, withAuthDeadline } from './auth-read';
 import { mergeAccess, shouldRefresh, authEventAction } from './accessCache';
 import { create } from "zustand";
 import { supabase } from "@/integrations/supabase/client";
@@ -913,6 +914,7 @@ interface AuthState {
   currentUserId: ID | null;
   loaded: boolean;
   initialized: boolean;
+  startupFailed: boolean;
 
   init: () => Promise<void>;
   reload: () => Promise<void>;
@@ -1022,11 +1024,11 @@ export const useAuth = create<AuthState>((set, get) => ({
     // Staff navigation needs only general Base decisions. Business / 3K is
     // independently verified by biz_effective_access and stays fail-closed.
     // Avoid resolving the costly business legacy rules twice for every login.
-    const quick = await supabase.rpc('base_permissions_navigation' as never);
+    const quick = await authRead(signal => supabase.rpc('base_permissions_navigation' as never).abortSignal(signal));
     // Safe during rollout: the old RPC remains available until the new
     // migration is applied. Never fall back on authorization/network errors.
     const { data, error } = quick.error?.code === 'PGRST202'
-      ? await supabase.rpc('base_permissions_effective')
+      ? await authRead(signal => supabase.rpc('base_permissions_effective').abortSignal(signal))
       : quick;
     if (get().currentUserId !== uid) return;
     const r = mergeAccess(get().baseAccess, accessAt.base, uid, { data: data as unknown as EffectiveAccess, error }, Date.now());
@@ -1051,7 +1053,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   _loadBiz: async () => {
     const uid = get().currentUserId;
     if (!uid) return;
-    const { data, error } = await supabase.rpc('biz_effective_access');
+    const { data, error } = await authRead(signal => supabase.rpc('biz_effective_access').abortSignal(signal));
     if (get().currentUserId !== uid) return;
     const r = mergeAccess(get().bizAccess, accessAt.biz, uid, { data: data as unknown as EffectiveBizAccess, error }, Date.now());
     accessAt.biz = r.verifiedAt;
@@ -1064,6 +1066,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   currentUserId: null,
   loaded: false,
   initialized: false,
+  startupFailed: false,
 
   init: async () => {
     if (get().initialized || initStarted) return;
@@ -1101,14 +1104,18 @@ export const useAuth = create<AuthState>((set, get) => ({
     // Chỉ đánh dấu initialized sau khi việc khôi phục/xác minh phiên kết thúc,
     // để AuthGate không chuyển về /login giữa chừng.
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      set({ currentUserId: user?.id ?? null });
+      const { data: { user }, error } = await withAuthDeadline(() => supabase.auth.getUser());
+      if (error && error.name !== 'AuthSessionMissingError') throw error;
+      set({ currentUserId: user?.id ?? null, startupFailed: false });
       // Authentication is verified at this point. Unlock AuthGate's guarded
       // loading state immediately; the directory can become usable before the
       // slower server permission snapshots finish. No permission is inferred
       // from this flag: all sensitive gates still fail closed until verified.
       set({ initialized: true });
       if (user) await authLoads.join(user.id);
+    } catch (error) {
+      console.warn('[Base] startup authentication read failed', error instanceof Error ? error.name : 'read error');
+      set({ startupFailed: true });
     } finally {
       set({ initialized: true });
     }
@@ -1127,12 +1134,12 @@ export const useAuth = create<AuthState>((set, get) => ({
     // several seconds resolving permissions for non-admin accounts.
     const accessReads = Promise.all([get().refreshBizAccess(true), get().refreshBaseAccess(true)]);
     const [dirRes, fullProfRes, rolesRes, urRes, ovRes] = await Promise.all([
-      supabase.rpc("get_profiles_directory"),
+      authRead(signal => supabase.rpc("get_profiles_directory").abortSignal(signal)),
       // RLS limits this to self + (admins see all). Sensitive fields are merged in for those rows.
-      supabase.from("profiles").select("*"),
-      supabase.from("app_roles").select("*").order("name"),
-      supabase.from("user_roles").select("*"),
-      supabase.from("user_permission_overrides").select("*"),
+      authRead(signal => supabase.from("profiles").select("*").abortSignal(signal)),
+      authRead(signal => supabase.from("app_roles").select("*").order("name").abortSignal(signal)),
+      authRead(signal => supabase.from("user_roles").select("*").abortSignal(signal)),
+      authRead(signal => supabase.from("user_permission_overrides").select("*").abortSignal(signal)),
     ]);
     if (get().currentUserId !== requestedUser) return;
     // Directory is authoritative for the visible people list. Failure of an
@@ -1219,6 +1226,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         "Tài khoản không khả dụng.";
       return { ok: false, error: msg };
     }
+    set({ startupFailed: false });
     await get().reload();
     writeRememberChoice(remember);
     return { ok: true };
