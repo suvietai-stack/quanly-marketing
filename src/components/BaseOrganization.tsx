@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, ShieldCheck, Eye, Users, Settings2, Network } from 'lucide-react';
 import { PageHeader } from '@/components/AppShell';
@@ -68,8 +68,17 @@ function OrganizationWorkspace() {
   const [membershipMode, setMembershipMode] = useState(false);
   const [showroomRolePreview, setShowroomRolePreview] = useState(false);
   const [reason, setReason] = useState('');
-  useEffect(() => { const timer = setInterval(() => { if (section !== 'settings' && !dirty && document.visibilityState === 'visible') { void qc.invalidateQueries({ queryKey: ['base-org', user?.id] }); } }, 300000); return () => clearInterval(timer); }, [qc,user?.id,dirty,section]);
-  const effective = useQuery({ queryKey: effectiveReadKey(user?.id, staffId, accessRevision), queryFn: ({ signal }) => baseOrgApi.effective(staffId, signal), enabled: shouldReadStaffEffective(section, staffTab, staffId), retry: false, staleTime: 30000, gcTime: 60000 });
+  useEffect(() => {
+    if (!user?.id || dirty || busy || preview || assigning || changing || section === 'settings') return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void qc.refetchQueries({ queryKey: organizationReadKey(user.id, accessRevision), exact: true, type: 'active', stale: true }, { cancelRefetch: false });
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 300000);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); };
+  }, [qc,user?.id,accessRevision,dirty,busy,preview,assigning,changing,section]);
+  const effective = useQuery({ queryKey: effectiveReadKey(user?.id, staffId, accessRevision), queryFn: ({ signal }) => baseOrgApi.effective(staffId, signal), enabled: !!user && user.status === 'Đang hoạt động' && shouldReadStaffEffective(section, staffTab, staffId), retry: false, staleTime: 30000, gcTime: 60000 });
   useEffect(() => { if (data.data && !dirty) setConfig(structuredClone(data.data.config)); }, [data.data, dirty]);
   useEffect(() => { setDirty(false); setPreview(null); setAssigning(null); setChanging(null); setManageUnit(null); }, [accessRevision]);
   const edit = (fn: (c: OrgConfig) => OrgConfig) => { setConfig(fn); setDirty(true); setError(''); };
@@ -82,9 +91,8 @@ function OrganizationWorkspace() {
   // Đơn vị hiển thị theo cây Khối/Hệ/Phòng/Nhóm (thứ tự cha → con), không phải danh sách phẳng.
   const canAssignAnywhere = actor.super || actor.assign_all || actor.assign_units.length > 0 || actor.appoint_all || actor.appoint_units.length > 0;
   const original = data.data?.config;
-  const sectionChanged = (k: keyof OrgConfig) => !!original && JSON.stringify(original[k]) !== JSON.stringify(config[k]);
-  const legacyPermissionChanged = sectionChanged('defaults') || sectionChanged('bundles') || sectionChanged('grants') || sectionChanged('bindings');
-  const roleChanged = JSON.stringify(original?.role_links ?? []) !== JSON.stringify(config.role_links ?? []);
+  const legacyPermissionChanged = useMemo(() => !!original && (['defaults','bundles','grants','bindings'] as const).some(k => JSON.stringify(original[k]) !== JSON.stringify(config[k])), [original, config]);
+  const roleChanged = useMemo(() => JSON.stringify(original?.role_links ?? []) !== JSON.stringify(config.role_links ?? []), [original, config.role_links]);
   const permissionChanged = legacyPermissionChanged || roleChanged;
   const showPreview = () => run(async () => {
     if (!original) return;
