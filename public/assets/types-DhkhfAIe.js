@@ -1,0 +1,1 @@
+const n={money:"Tiền tệ (VNĐ)",count:"Số lượng"},t={sum:"Cộng dồn",avg:"Bình quân",ratio:"Tỷ lệ"},c={higher:"Càng cao càng tốt",lower:"Càng thấp càng tốt"},e={pending:"Chờ duyệt",approved:"Được duyệt nộp bù",rejected:"Bị từ chối",used:"Đã nộp bù",expired:"Hết hiệu lực"};export{t as A,c as D,e as L,n as V};
