@@ -15,6 +15,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const currentUserId = useAuth((s) => s.currentUserId);
   const initialized = useAuth((s) => s.initialized);
   const loaded = useAuth((s) => s.loaded);
+  const startupFailed = useAuth((s) => s.startupFailed);
   const init = useAuth((s) => s.init);
   const touchPresence = useAuth((s) => s.touchPresence);
   const refreshBizAccess = useAuth(s => s.refreshBizAccess);
@@ -27,9 +28,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const initStore = useStore((s) => s.init);
 
   useEffect(() => {
-    init();
-    initStore();
-  }, [init, initStore]);
+    void init();
+  }, [init]);
+
+  // Do not compete with session/profile verification by reading all legacy collections.
+  useEffect(() => {
+    if (initialized && loaded && !startupFailed && currentUser?.status === 'Đang hoạt động') void initStore();
+  }, [initialized, loaded, startupFailed, currentUser?.status, initStore]);
 
   // One visible heartbeat per interval, not one write per timer tick or focus.
   // Hidden mobile tabs never update profile presence merely for staying open.
@@ -78,7 +83,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const isPending = path === PENDING_PATH;
 
   useEffect(() => {
-    if (!initialized) return;
+    if (!initialized || startupFailed) return;
     if (!currentUserId && !isPublic && !isPending) {
       try {
         const back = window.location.pathname + window.location.search;
@@ -94,14 +99,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     if (currentUserId && loaded && currentUser?.status === "Đang hoạt động" && isPending) {
       navigate({ to: "/" });
     }
-  }, [currentUserId, isPublic, isPending, navigate, initialized, loaded, currentUser?.status]);
+  }, [currentUserId, isPublic, isPending, navigate, initialized, loaded, currentUser?.status, startupFailed]);
 
   if (isPublic) return <>{children}</>;
+  if (startupFailed) return <div className="flex min-h-screen items-center justify-center px-4"><div className="max-w-sm space-y-4 text-center"><p role="alert" className="text-sm text-muted-foreground">Không kết nối được dịch vụ xác thực. Dữ liệu chưa được tải. Vui lòng thử lại.</p><div className="flex justify-center gap-2"><Button onClick={() => window.location.reload()}>Tải lại Base</Button><Button variant="outline" onClick={() => navigate({ to: '/login' })}>Đăng nhập</Button></div></div></div>;
   // Phiên đang được khôi phục/xác minh — chưa kết luận chưa đăng nhập.
   if (!initialized) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Đang khôi phục phiên đăng nhập…
+        <div className="space-y-3 text-center"><p>Đang khôi phục phiên đăng nhập…</p><Button variant="outline" onClick={() => window.location.reload()}>Tải lại nếu bị treo</Button></div>
       </div>
     );
   }
@@ -109,7 +115,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!loaded) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Đang tải dữ liệu hệ thống…
+        <div className="space-y-3 text-center"><p>Đang tải dữ liệu hệ thống…</p><Button variant="outline" onClick={() => window.location.reload()}>Tải lại nếu bị treo</Button></div>
       </div>
     );
   }
