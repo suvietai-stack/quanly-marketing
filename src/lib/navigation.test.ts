@@ -59,7 +59,7 @@ describe('Presentation-only navigation', () => {
     expect(paths(access(['showroom.k3.use']))).toContain('/showroom/3k');
   });
   it('keeps all navigation areas in the mandated order', () => {
-    expect(navigationGroups.map(g => g.label)).toEqual(['Điều hành','Trung tâm hội thoại','Kinh doanh','Phân Phối','Showroom','Marketing','Thiết Kế','Mua Hàng & Giao Vận','Kế Toán & Tài Chính','Hành Chính & Nhân Sự','Sao Sứ Việt','Hệ thống']);
+    expect(navigationGroups.map(g => g.label)).toEqual(['Điều hành','Chatwork','Kinh doanh','Phân Phối','Showroom','Marketing','Thiết Kế','Mua Hàng & Giao Vận','Kế Toán & Tài Chính','Hành Chính & Nhân Sự','Sao Sứ Việt','Hệ thống']);
   });
   it.each([
     ['ot.view_own','Mua Hàng & Giao Vận','/order-tracking'],
@@ -122,8 +122,15 @@ describe('Presentation-only navigation', () => {
     expect(paths(access([]))).toContain('/organization');
     expect(paths(access(['biz.org_manage', 'settings.role']))).toContain('/organization');
   });
+  it('keeps Chatwork Facebook access scoped and future channels non-navigable', () => {
+    const group = visibleNavigation(access(['inbox.view'])).find(g => g.label === 'Chatwork');
+    expect(group?.items.find(i => i.to === '/inbox')?.label).toBe('Facebook Chatwork');
+    expect(group?.items.filter(i => i.comingSoon).map(i => i.label)).toEqual(['Zalo Chatwork', 'TikTok Chatwork']);
+    expect(paths(access())).not.toContain('/inbox');
+    expect(activeNavigationPath(navigationGroups, '/inbox')).toBe('/inbox');
+  });
   it('future items cannot navigate or reveal a forbidden parent', () => {
-    expect(navigationGroups.flatMap(g => g.items).filter(i => i.comingSoon)).toHaveLength(3);
+    expect(navigationGroups.flatMap(g => g.items).filter(i => i.comingSoon)).toHaveLength(5);
     // Kho Sản Phẩm đã có route placeholder an toàn; các mục tương lai khác chưa có đường dẫn.
     expect(navigationGroups.flatMap(g => g.items).filter(i => i.comingSoon && i.to !== '/biz/products').every(i => i.to === '')).toBe(true);
     // Nhóm Kế Toán & Tài Chính có các mục không gắn quyền menu (trang tự kiểm tra quyền bên trong).
