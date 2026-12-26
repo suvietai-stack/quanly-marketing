@@ -29,6 +29,19 @@ describe("Meta Page discovery and eligibility", () => {
     const graph = vi.fn().mockResolvedValueOnce({ data: { is_valid: true, app_id: "app", type: "PAGE", profile_id: page.id, scopes } }).mockResolvedValueOnce({ id: page.id }).mockResolvedValueOnce({ data: [] });
     expect((await verifyCandidate(graph, "app", "app-token", page)).eligible).toBe(false);
   });
+  it("skips lead form probes in Messenger onboarding but verifies messaging rights", async () => {
+    const graph = vi.fn(async (path: string, token: string, init?: { params?: Record<string, string> }) => {
+      if (path === "/me/permissions") return { data: [] };
+      if (path === "/debug_token") return { data: init?.params?.input_token === "user" ? { is_valid: true, app_id: "app", type: "USER" } : { is_valid: true, app_id: "app", type: "PAGE", profile_id: page.id, scopes: ["pages_messaging", "pages_manage_metadata"] } };
+      if (path === "/me/accounts") return { data: [{ id: page.id, name: page.name, access_token: "page-token", tasks: ["MESSAGING"] }] };
+      if (path === `/${page.id}`) return { id: page.id };
+      throw new Error("Unexpected " + path);
+    });
+    const result = await discoverPages(graph, "user", "app", "app-token", "messaging");
+    expect(result.pages[0].messaging?.eligible).toBe(true);
+    expect(result.pages[0].eligible).toBe(false);
+    expect(graph.mock.calls.some(([path]) => path.includes("leadgen_forms") || path.endsWith("/leads"))).toBe(false);
+  });
   it("merges owned and client Pages across businesses, obtains their token and verifies access", async () => {
     const graph = vi.fn(async (path: string, token: string, init?: { params?: Record<string, string> }) => {
       if (path === "/me/permissions") return { data: [{ permission: "business_management", status: "granted" }] };

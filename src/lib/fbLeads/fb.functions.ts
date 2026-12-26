@@ -42,15 +42,16 @@ export const fblOverview = createServerFn({ method: "POST" })
 
 export const fblConnectUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ messaging: z.boolean().optional() }).optional().parse(d))
+  .inputValidator((d: unknown) => z.object({ messaging: z.boolean().optional(), origin: z.enum(["settings", "inbox"]).optional() }).optional().parse(d))
   .handler(async ({ context, data }) => {
     await assertManage(context);
     const s = await import("./fb.server");
     if (!s.appSecret()) throw new Error("Chưa nhập META_APP_SECRET");
-    const state = crypto.randomUUID().replace(/-/g, "");
+    const state = (data?.origin === "inbox" && data?.messaging ? "inbox_" : "") + crypto.randomUUID().replace(/-/g, "");
     const db = await admin();
     await db.from("fbl_oauth_sessions").delete().lt("created_at", new Date(Date.now() - 3600_000).toISOString());
-    await db.from("fbl_oauth_sessions").insert({ state, user_id: context.userId });
+    const { error } = await db.from("fbl_oauth_sessions").insert({ state, user_id: context.userId });
+    if (error) throw new Error("Không tạo được phiên kết nối Facebook; vui lòng thử lại");
     const u = new URL("https://www.facebook.com/v23.0/dialog/oauth");
     u.searchParams.set("client_id", s.META_APP_ID);
     u.searchParams.set("redirect_uri", await s.redirectUri());
@@ -89,14 +90,18 @@ export const fblConnectPages = createServerFn({ method: "POST" })
     const results: { id: string; name: string; ok: boolean; message: string }[] = [];
     if (data.choices && (new Set(data.choices.map(c => c.pageId)).size !== data.choices.length || data.choices.some(c => !data.pageIds.includes(c.pageId)))) throw new Error("Lựa chọn Page không hợp lệ");
     const currentFeatures = await (await import("../inbox/connections.server")).connectionFeatures();
+    const inboxMode = /^inbox_[a-f0-9]{32}$/.test(data.state);
+    if (inboxMode && !currentFeatures.installed) throw new Error("Facebook Chatwork chưa được kích hoạt dữ liệu");
+    const existingPages = inboxMode ? await db.from("fbl_pages").select("page_id,status").neq("status", "disconnected") : null;
+    if (existingPages?.error) throw new Error("Không kiểm tra được cấu hình Lead hiện có");
     for (const p of pages) {
       const feature = currentFeatures.rows.find(f => f.page_id === p.id);
-      const choice = data.choices?.find(c => c.pageId === p.id) ?? (currentFeatures.installed ? { lead: feature?.lead_enabled ?? true, messaging: feature?.enabled ?? false } : undefined);
+      const choice = inboxMode ? { lead: feature?.lead_enabled ?? !!existingPages?.data?.some((row: { page_id: string }) => row.page_id === p.id), messaging: true } : data.choices?.find(c => c.pageId === p.id) ?? (currentFeatures.installed ? { lead: feature?.lead_enabled ?? true, messaging: feature?.enabled ?? false } : undefined);
       if (choice) {
         try {
           await (await import("../inbox/connections.server")).configurePage(p, choice.lead, choice.messaging, context.userId, true);
           results.push({ id: p.id, name: p.name, ok: true, message: "Đã kết nối và lưu lựa chọn" });
-          if (choice.lead) { try { await s.refreshForms(p.id); } catch { /* forms can be refreshed separately */ } }
+          if (choice.lead && !inboxMode) { try { await s.refreshForms(p.id); } catch { /* forms can be refreshed separately */ } }
         } catch (e: unknown) { results.push({ id: p.id, name: p.name, ok: false, message: e instanceof Error ? e.message : "Không thể kết nối Page" }); }
         continue;
       }
