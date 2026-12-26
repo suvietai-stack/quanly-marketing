@@ -86,16 +86,16 @@ function StatusCard({ ov }: { ov: Overview }) {
   </CardContent></Card>;
 }
 
-export function ConnectButton({ disabled, messaging = false }: { disabled: boolean; messaging?: boolean }) {
+export function ConnectButton({ disabled, messaging = false, origin = "settings" }: { disabled: boolean; messaging?: boolean; origin?: "settings" | "inbox" }) {
   const connect = useServerFn(fblConnectUrl);
   const [busy, setBusy] = useState(false);
   return <Button disabled={disabled || busy} onClick={async () => {
     setBusy(true);
-    try { const r = await connect({ data: { messaging } }); window.location.href = r.url; } catch (e: any) { toast.error(e.message); setBusy(false); }
-  }}><Link2 className="h-4 w-4 mr-1.5" />Kết nối Page Facebook</Button>;
+    try { const r = await connect({ data: { messaging, origin } }); window.location.href = r.url; } catch (e: any) { toast.error(e.message); setBusy(false); }
+  }}><Link2 className="h-4 w-4 mr-1.5" />{busy ? "Đang mở Facebook…" : "Kết nối Page Facebook"}</Button>;
 }
 
-export function PickPages({ state, onDone }: { state: string; onDone: () => void }) {
+export function PickPages({ state, onDone, mode = "settings" }: { state: string; onDone: () => void; mode?: "settings" | "inbox" }) {
   const list = useServerFn(fblPendingPages);
   const connect = useServerFn(fblConnectPages);
   const [discovery, setDiscovery] = useState<Awaited<ReturnType<typeof fblPendingPages>> | null>(null);
@@ -108,10 +108,10 @@ export function PickPages({ state, onDone }: { state: string; onDone: () => void
     list({ data: { state } }).then(r => { if (!active) return; setDiscovery(r); setChoices(Object.fromEntries(r.pages.map(p => [p.id, { lead: p.selectedLead, messaging: p.selectedMessaging }]))); }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [state, list]);
-  const selected = Object.entries(choices).filter(([id, c]) => c.lead || c.messaging || touched.includes(id));
+  const selected = Object.entries(choices).filter(([id, c]) => mode === "inbox" ? touched.includes(id) && c.messaging : c.lead || c.messaging || touched.includes(id));
   return <Dialog open onOpenChange={o => !o && !busy && onDone()}><DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto">
-    <DialogHeader><DialogTitle>Kết nối Page · Chọn nội dung muốn nhận</DialogTitle></DialogHeader>
-    <p className="text-sm text-muted-foreground">Mỗi Page có thể nhận Lead, nhận tin nhắn hoặc cả hai. Form Lead vẫn có cấu hình riêng.</p>
+    <DialogHeader><DialogTitle>{mode === "inbox" ? "Chọn Fanpage để kết nối" : "Kết nối Page · Chọn nội dung muốn nhận"}</DialogTitle></DialogHeader>
+    <p className="text-sm text-muted-foreground">{mode === "inbox" ? "Chọn Fanpage cần kết nối hoặc kết nối lại với Facebook Chatwork. Cấu hình Lead hiện có được giữ nguyên." : "Mỗi Page có thể nhận Lead, nhận tin nhắn hoặc cả hai. Form Lead vẫn có cấu hình riêng."}</p>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!discovery && !error && <p role="status">Đang xác minh các Page với Meta…</p>}
     {discovery && <>
@@ -123,11 +123,11 @@ export function PickPages({ state, onDone }: { state: string; onDone: () => void
         const change = (key: 'lead' | 'messaging', enabled: boolean) => { setChoices(old => ({ ...old, [p.id]: { ...value, [key]: enabled } })); setTouched(old => [...new Set([...old, p.id])]); };
         return <div key={p.id} className="rounded-xl border p-4 space-y-3">
           <div><p className="font-medium break-words">{p.name}</p><p className="text-xs text-muted-foreground">Page ID {p.id}</p></div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {mode === "inbox" ? <label className="min-h-11 flex items-center gap-2 text-sm"><Checkbox checked={touched.includes(p.id)} disabled={busy || !discovery.inboxAvailable || !p.messaging?.eligible} onCheckedChange={v => { setChoices(old => ({ ...old, [p.id]: { lead: p.selectedLead, messaging: v === true } })); setTouched(old => v === true ? [...new Set([...old, p.id])] : old.filter(id => id !== p.id)); }} />{p.selectedMessaging ? "Kết nối lại Messenger" : "Kết nối Messenger"}</label> : <div className="flex flex-wrap gap-x-6 gap-y-2">
             <label className="min-h-11 flex items-center gap-2 text-sm"><Checkbox checked={value.lead} disabled={busy || (!p.eligible && !value.lead)} onCheckedChange={v => change('lead',v === true)} />Nhận Lead</label>
             <label className="min-h-11 flex items-center gap-2 text-sm"><Checkbox checked={value.messaging} disabled={busy || !discovery.inboxAvailable || (!p.messaging?.eligible && !value.messaging)} onCheckedChange={v => change('messaging',v === true)} />Nhận tin nhắn</label>
-          </div>
-          {!p.eligible && <p className="text-xs text-muted-foreground">Lead: {p.message}</p>}
+          </div>}
+          {mode === "settings" && !p.eligible && <p className="text-xs text-muted-foreground">Lead: {p.message}</p>}
           {!p.messaging?.eligible && <p className="text-xs text-muted-foreground">Messenger: {p.messaging?.message ?? 'Chưa xác minh quyền nhắn tin'}</p>}
         </div>;
       })}</div>

@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 const ConnectButton = lazy(() => import('@/components/FbLeadsSettings').then(m => ({ default: m.ConnectButton })));
+const PickPages = lazy(() => import('@/components/FbLeadsSettings').then(m => ({ default: m.PickPages })));
 const FbLeadsSettings = lazy(() => import('@/components/FbLeadsSettings').then(m => ({ default: m.FbLeadsSettings })));
 const date = (s: string) => new Date(s).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(w => w[0]).join('').toLocaleUpperCase('vi');
@@ -36,6 +37,14 @@ function Workspace({ userId }: { userId: string }) {
   const [selected,setSelected] = useState<string | null>(null);
   const [details,setDetails] = useState(false);
   const [connections,setConnections] = useState(false);
+  const [oauthState,setOauthState] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const state = q.get('fbl_state');
+    if (state && /^inbox_[a-f0-9]{32}$/.test(state)) setOauthState(state);
+    if (q.get('fbl_error')) toast.error('Kết nối Facebook thất bại: ' + q.get('fbl_error'));
+    if (q.has('fbl_state') || q.has('fbl_error')) { q.delete('fbl_state'); q.delete('fbl_error'); const rest = q.toString(); window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash); }
+  }, []);
   const [managePage,setManagePage] = useState<string | null>(null);
   const [draft,setDraft] = useState('');
   const [busy,setBusy] = useState(false);
@@ -125,12 +134,13 @@ function Workspace({ userId }: { userId: string }) {
   const expired = current && (!current.window_open || Date.now() - thread.dataUpdatedAt + Date.parse(current.server_now) - Date.parse(current.conversation.last_incoming_at ?? '') >= 86400000);
   return <div className="min-w-0 w-full space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><div className="flex items-center gap-2"><div className="rounded-xl bg-primary/10 p-2.5 text-primary"><MessageCircle className="size-6" /></div><h1 className="text-xl sm:text-2xl font-semibold">Messenger Fanpage</h1></div><p className="mt-2 text-sm text-muted-foreground">Các Page cùng một nơi, mỗi cuộc trò chuyện đều có người theo sát.</p></div>
+      <div><div className="flex items-center gap-2"><div className="rounded-xl bg-primary/10 p-2.5 text-primary"><MessageCircle className="size-6" /></div><h1 className="text-xl sm:text-2xl font-semibold">Facebook Chatwork</h1></div><p className="mt-2 text-sm text-muted-foreground">Các Page cùng một nơi, mỗi cuộc trò chuyện đều có người theo sát.</p></div>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Làm mới Messenger Fanpage" onClick={() => void reload()}><RefreshCw className={cn('size-4',ov.isFetching && 'animate-spin')} /></Button>
-        {canConnect && <><Button variant="outline" onClick={() => setConnections(true)}><Settings2 className="mr-2 size-4" />Quản lý Page</Button><Suspense fallback={<Button disabled>Kết nối Page</Button>}><ConnectButton disabled={ov.isPending || ov.isError} messaging={ov.data?.available ?? false} /></Suspense></>}
+        <Button variant="outline" size="icon" aria-label="Làm mới Facebook Chatwork" onClick={() => void reload()}><RefreshCw className={cn('size-4',ov.isFetching && 'animate-spin')} /></Button>
+        {canConnect && <><Button variant="outline" onClick={() => setConnections(true)}><Settings2 className="mr-2 size-4" />Quản lý Page</Button><Suspense fallback={<Button disabled>Kết nối Page</Button>}><ConnectButton disabled={ov.isPending || ov.isError} messaging={ov.data?.available ?? false} origin="inbox" /></Suspense></>}
       </div>
     </header>
+    {canConnect && oauthState && <Suspense fallback={<p role="status">Đang tải danh sách Fanpage…</p>}><PickPages state={oauthState} mode="inbox" onDone={() => { setOauthState(null); void reload(); }} /></Suspense>}
     {ov.isPending ? <div aria-busy="true" className="grid gap-4 sm:grid-cols-[300px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div> : ov.isError ? <ErrorBox message="Chưa tải được Hộp thư. Kiểm tra kết nối và thử lại." onRetry={() => void ov.refetch()} /> : !ov.data?.available ? <Empty icon="setup" title="Hộp thư đang chờ kích hoạt" text="Khu vực Hộp thư đã sẵn sàng về giao diện. Phần dữ liệu và quyền truy cập cần được kích hoạt trước khi nhận tin nhắn thật." /> : !ov.data.can_view ? <Empty icon="setup" title="Chưa có quyền Hộp thư" text="Nhờ quản trị cấp quyền Hộp thư và phân các Page anh/chị phụ trách." /> : <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">{live === 'live' ? <Wifi className="size-3.5 text-emerald-600" /> : <WifiOff className="size-3.5" />}{live === 'live' ? 'Đang nhận cập nhật trực tiếp' : live === 'connecting' ? 'Đang kết nối cập nhật trực tiếp…' : 'Kết nối trực tiếp gián đoạn · đang đối chiếu định kỳ'}</span><span>{ov.data.pages.length} Page được cấp quyền</span>

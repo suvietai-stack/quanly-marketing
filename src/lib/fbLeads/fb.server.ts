@@ -98,7 +98,7 @@ export async function exchangeCode(code: string, state: string) {
   const tok = await graph("/oauth/access_token", "", { params: { client_id: META_APP_ID, client_secret: appSecret(), redirect_uri: await redirectUri(), code } }).catch(async (e) => { throw e; });
   const long = await graph("/oauth/access_token", "", { params: { grant_type: "fb_exchange_token", client_id: META_APP_ID, client_secret: appSecret(), fb_exchange_token: tok.access_token } });
   const { discoverPages } = await import("./pageDiscovery.server");
-  const discovery = await discoverPages(graph, long.access_token, META_APP_ID, `${META_APP_ID}|${appSecret()}`);
+  const discovery = await discoverPages(graph, long.access_token, META_APP_ID, `${META_APP_ID}|${appSecret()}`, /^inbox_[a-f0-9]{32}$/.test(state) ? "messaging" : "all");
   const { error } = await db.from("fbl_oauth_sessions").update({ pages_enc: await seal(JSON.stringify(discovery)) }).eq("state", state).is("pages_enc", null);
   if (error) throw new Error("Không lưu được kết quả kiểm tra Page");
 }

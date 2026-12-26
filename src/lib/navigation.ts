@@ -10,8 +10,10 @@ export const navigationGroups: NavGroup[] = [
     { to: "/community", label: "Cộng đồng Sứ Việt", icon: MessageCircleHeart },
     { to: "/k3-center", label: "Trung tâm 3K", icon: ClipboardCheck, perm: "k3hub.center" },
   ] },
-  { label: "Trung tâm hội thoại", icon: MessageSquare, items: [
-    { to: "/inbox", label: "Messenger Fanpage", icon: MessageSquare, perm: "inbox.view" },
+  { label: "Chatwork", icon: MessageSquare, items: [
+    { to: "/inbox", label: "Facebook Chatwork", icon: MessageSquare, perm: "inbox.view" },
+    { to: "", label: "Zalo Chatwork", icon: MessageSquare, comingSoon: true },
+    { to: "", label: "TikTok Chatwork", icon: MessageSquare, comingSoon: true },
     { to: "/web-chat", label: "Tư vấn Website", icon: Globe,  },
   ] },
   { label: "Kinh doanh", icon: Briefcase, items: [

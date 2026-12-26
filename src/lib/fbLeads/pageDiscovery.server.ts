@@ -54,10 +54,12 @@ export async function verifyCandidate(graph: Graph, appId: string, appToken: str
   }
 }
 
-export async function discoverPages(graph: Graph, userToken: string, appId: string, appToken: string): Promise<Discovery> {
+export async function discoverPages(graph: Graph, userToken: string, appId: string, appToken: string, mode: "all" | "messaging" = "all"): Promise<Discovery> {
   const diagnostics: string[] = [];
-  const permissions = await readEdge(graph, "/me/permissions", userToken);
-  const debug = await graph("/debug_token", appToken, { params: { input_token: userToken } });
+  const [permissions, debug] = await Promise.all([
+    readEdge(graph, "/me/permissions", userToken),
+    graph("/debug_token", appToken, { params: { input_token: userToken } }),
+  ]);
   if (!debug.data?.is_valid || debug.data.app_id !== appId || debug.data.type !== "USER") throw new Error("Meta OAuth không cấp User Access Token hợp lệ cho ứng dụng");
   const granular = (debug.data.granular_scopes ?? []).map((g: any) => ({ scope: g.scope, ...(g.target_ids ? { target_ids: g.target_ids } : {}) }));
   const pages = new Map<string, DiscoveredPage>();
@@ -84,7 +86,8 @@ export async function discoverPages(graph: Graph, userToken: string, appId: stri
       try { const j = await graph(`/${p.id}`, userToken, { params: { fields: "id,name,access_token" } }); p.token = j.access_token ?? ""; }
       catch (e: any) { p.message = e.message; return; }
     }
-    Object.assign(p, await verifyCandidate(graph, appId, appToken, p));
+    if (mode === "all") Object.assign(p, await verifyCandidate(graph, appId, appToken, p));
+    else p.message = "Quyền Lead sẽ được kiểm tra khi lưu nếu Page đã bật Lead";
     p.messaging = await verifyMessagingCandidate(graph, appId, appToken, p);
   }));
   return { pages: rows, diagnostics, permissions: permissions.map((p) => ({ permission: p.permission, status: p.status })), granular };
