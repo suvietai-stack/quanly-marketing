@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { matchesDetail, type DetailSearch, timeBounds, type ListFilter } from './report';
+import { compileDetail, type DetailSearch, timeBounds, type ListFilter } from './report';
 import { needGroupsOf, todayKey, type Signal, type LastNote } from './catalog';
 import type { SignalSort, WorkQuick } from './potential';
 import { signalRead } from './readRequest';
@@ -10,7 +10,7 @@ export const listParams = (f: ListFilter, work: WorkQuick) => {
   const [from,to] = timeBounds(f,todayKey());
   return {...f,from,to,work};
 };
-export async function signalPage(filter: Record<string,unknown>, sort: SignalSort, offset: number, limit: number, signal?: AbortSignal): Promise<{rows:ListRow[]; facets?: Pick<ListCounts,"total"|"status"|"needs">}> {
+export async function signalPage(filter: Record<string,unknown>, sort: SignalSort, offset: number, limit: number, signal?: AbortSignal): Promise<{rows:ListRow[]}> {
   const request = supabase.rpc('signal_list_page',{_filter:filter as never,_sort:sort,_offset:offset,_limit:limit});
   const {data,error}=await signalRead(s=>request.abortSignal(s),signal);
   if(error)throw error;
@@ -38,35 +38,57 @@ export async function saveNote(id:string,requestId:string,note:string) {
 export async function changeToken(signal?:AbortSignal) {
   const {data,error}=await signalRead(s=>supabase.rpc('signal_change_token').abortSignal(s),signal);if(error)throw error;return data;
 }
-// Keep the existing permission-scoped, ranked RPC. Only keyword searches need
-// to inspect successive pages. Retain matching rows only, in server order.
-export async function searchSignalDetails(filter: Record<string,unknown>, detail: DetailSearch, sort: SignalSort, signal: AbortSignal) {
-  const { detail: _detail, quick, needGroup, ...base } = filter;
+
+// Each entry is scoped to the user, the server filters and the requested sort.
+// Keywords, status and group are local facets of the same ordered snapshot.
+export function detailSource(params: ReturnType<typeof listParams>) {
+  const {detail, quick, needGroup, ...rest} = params;
+  return {...rest, quick:'all'};
+}
+
+export async function readDetailSource(base: Record<string, unknown>, sort: SignalSort, signal: AbortSignal, estimate?: number) {
   const rows: ListRow[] = [];
   const seen = new Set<string>();
+  const size = 50;
+  for (let offset = 0; ; ) {
+    // Counts are a scheduling hint only. Stop on an actual short page.
+    const width = estimate == null ? 3 : Math.max(1, Math.min(3, Math.ceil((estimate-offset)/size)));
+    const batch = await Promise.all(Array.from({length:width}, (_, i) =>
+      signalPage(base, sort, offset+i*size, size, signal)));
+    for (const page of batch) {
+      for (const row of page.rows) {
+        if (!seen.has(row.id)) {
+          seen.add(row.id);
+          rows.push(row);
+        }
+      }
+      if (page.rows.length < size) return {rows};
+      offset += size;
+    }
+  }
+}
+
+export function searchSignalDetails(source: ListRow[], detail: DetailSearch, quick: ListFilter['quick'], needGroup?: string) {
+  const matches = compileDetail(detail);
+  const rows: ListRow[] = [];
   const status: Record<string,number> = Object.create(null);
   const needs: Record<string,number> = Object.create(null);
   status.all = needs.all = 0;
-  for (let offset = 0; ; offset += 50) {
-    const page = await signalPage({...base,quick:'all'},sort,offset,50,signal);
-    for (const row of page.rows) {
-      if (seen.has(row.id) || !matchesDetail(row.need_detail ?? null, detail)) continue;
-      seen.add(row.id);
-      const groups = new Set(needGroupsOf(row));
-      const inGroup = !needGroup || groups.has(String(needGroup));
-      const key = row.status ?? 'unassigned';
-      const inStatus = !quick || quick === 'all' || (quick === 'unassigned' ? !row.assigned_to && !row.status : quick === row.status);
-      if (inGroup) {
-        status.all++;
-        status[key] = (status[key] ?? 0) + 1;
-      }
-      if (inStatus) {
-        needs.all++;
-        for (const group of groups) needs[group] = (needs[group] ?? 0) + 1;
-        if (inGroup) rows.push(row);
-      }
+  for (const row of source) {
+    if (!matches(row.need_detail ?? null)) continue;
+    const groups = new Set(needGroupsOf(row));
+    const inGroup = !needGroup || groups.has(needGroup);
+    const key = row.status ?? 'unassigned';
+    const inStatus = quick === 'all' || (quick === 'unassigned' ? !row.assigned_to && !row.status : quick === row.status);
+    if (inGroup) {
+      status.all++;
+      status[key] = (status[key] ?? 0) + 1;
     }
-    if (page.rows.length < 50) break;
+    if (inStatus) {
+      needs.all++;
+      for (const group of groups) needs[group] = (needs[group] ?? 0) + 1;
+      if (inGroup) rows.push(row);
+    }
   }
   return {rows, facets:{total:rows.length, status, needs}};
 }

@@ -168,12 +168,18 @@ const foldDetail = (s: string) => s.toLowerCase().normalize('NFD')
   .replace(/[\u0300\u0301\u0303\u0309\u0323\u0302\u0306\u031b]/g, '')
   .replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
 
+export function compileDetail(filter: DetailSearch) {
+  const terms = [...new Set(filter.text.split(',').map(foldDetail).filter(Boolean))];
+  return (value: string | null) => {
+    const text = foldDetail(value ?? '');
+    return !terms.length || (filter.mode === 'all'
+      ? terms.every(term => text.includes(term))
+      : terms.some(term => text.includes(term)));
+  };
+}
+
 export function matchesDetail(value: string | null, filter: DetailSearch) {
-  const terms = filter.text.split(',').map(foldDetail).filter(Boolean);
-  const text = foldDetail(value ?? '');
-  return !terms.length || (filter.mode === 'all'
-    ? terms.every(term => text.includes(term))
-    : terms.some(term => text.includes(term)));
+  return compileDetail(filter)(value);
 }
 
 export interface ListFilter {
