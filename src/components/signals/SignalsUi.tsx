@@ -38,7 +38,7 @@ import { appliedSignalFilters, MOBILE_SIGNAL_BATCH } from '@/lib/signals/mobileL
 import { SignalMobileCard } from './SignalMobileCard';
 import { SignalAssignmentDialog } from './SignalAssignmentDialog';
 import { SignalToCrm } from './SignalToCrm';
-import { searchSignalDetails, signalPage, signalCounts, signalById, listParams, changeToken } from '@/lib/signals/paged';
+import { detailSource, readDetailSource, searchSignalDetails, signalPage, signalCounts, signalById, listParams, changeToken } from '@/lib/signals/paged';
 import { matchesSignalStatus, signalStatusTabs, SIGNAL_SORT_OPTIONS } from '@/lib/signals/listPriority';
 import { observedSignalChange, SIGNAL_TOKEN_POLL_INTERVAL_MS } from '@/lib/signals/polling';
 
@@ -180,13 +180,18 @@ export function SignalsPage() {
   const params=useMemo(()=>listParams({...f,q:queryText},workQuick),[JSON.stringify({...f,q:queryText}),workQuick]);
   const signature=JSON.stringify(params)+sort;
   useEffect(()=>setDesktopPage(0),[signature]);
-  const counts=useQuery({queryKey:['sig:counts',p.userId,params],queryFn:({signal})=>signalCounts(params,signal),enabled:!!p.userId,staleTime:30000,retry:false,refetchOnWindowFocus:false});
-  const searching = !!params.detail;
+  const {detail, ...countParams} = params;
+  const counts=useQuery({queryKey:['sig:counts',p.userId,countParams],queryFn:({signal})=>signalCounts(countParams,signal),enabled:!!p.userId,staleTime:30000,retry:false,refetchOnWindowFocus:false});
+  const searching = !!detail;
+  const base = detailSource(params);
+  const sourceKey = ['sig:page',p.userId,base,sort,'detail'];
+  const estimate = params.needGroup ? undefined : counts.data?.status.all;
+  const loadSource = ({signal}: {signal:AbortSignal}) => readDetailSource(base,sort,signal,estimate);
   const [shown,setShown] = useState(30);
   useEffect(()=>setShown(30),[signature]);
-  const pages=useInfiniteQuery({queryKey:['sig:page',p.userId,params,sort,mobile,searching?0:desktopPage],initialPageParam:0,
+  const pages=useInfiniteQuery({queryKey:searching ? sourceKey : ['sig:page',p.userId,params,sort,mobile,desktopPage],gcTime:searching?60000:300000,initialPageParam:0,
     queryFn:({pageParam,signal})=>params.detail
-      ? searchSignalDetails(params, params.detail, sort, signal)
+      ? loadSource({signal})
       : signalPage(params,sort,mobile?pageParam:desktopPage*40,mobile?30:40,signal),
     getNextPageParam:(last,all)=>!searching && last.rows.length===30?all.length*30:undefined,enabled:!!p.userId&&viewportReady,staleTime:30000,retry:false,refetchOnWindowFocus:false});
   const token=useQuery({queryKey:['sig:token',p.userId],queryFn:({signal})=>changeToken(signal),enabled:!!p.userId&&pages.isSuccess&&counts.isSuccess&&!pages.isFetching&&!counts.isFetching,staleTime:60000,refetchInterval:q=>q.state.status==='error'?false:SIGNAL_TOKEN_POLL_INTERVAL_MS,refetchIntervalInBackground:false,retry:false,refetchOnWindowFocus:true});
@@ -197,7 +202,17 @@ export function SignalsPage() {
     if(observedSignalChange(previousToken.current.token,token.data))void qc.invalidateQueries({predicate:q=>String(q.queryKey[0]).startsWith('sig:')&&q.queryKey[0]!=='sig:token'&&q.queryKey[1]===p.userId});
     if(token.data!==undefined)previousToken.current.token=token.data;
   },[token.data,p.userId,qc]);
-  const first = pages.data?.pages[0];
+  const warmDetails = () => {
+    if (!p.userId || searching) return;
+    void qc.prefetchInfiniteQuery({
+      queryKey:sourceKey, initialPageParam:0, queryFn:loadSource,
+      staleTime:30000, gcTime:60000, retry:false,
+    });
+  };
+  const source = pages.data?.pages[0]?.rows;
+  const first = useMemo(() => source && detail
+    ? searchSignalDetails(source,detail,params.quick,params.needGroup)
+    : undefined, [source,detail,params.quick,params.needGroup]);
   const facets = searching ? first?.facets : counts.data;
   const data = searching
     ? first?.rows.slice(mobile ? 0 : desktopPage*40, mobile ? shown : (desktopPage+1)*40) ?? []
@@ -310,7 +325,7 @@ export function SignalsPage() {
           </>
         )}
 
-      <FilterSheet open={filterOpen} onOpenChange={setFilterOpen} value={f} onApply={setF} data={data} peopleIds={counts.data} canSeeUnassigned={canSeeUnassigned} showPeople={p.viewAll || p.assign} workQuick={workQuick} sort={sort} onOptions={(work,order)=>{setCare({on:false});setWorkQuick(work);setSort(order);}} />
+      <FilterSheet warmDetails={warmDetails} open={filterOpen} onOpenChange={setFilterOpen} value={f} onApply={setF} data={data} peopleIds={counts.data} canSeeUnassigned={canSeeUnassigned} showPeople={p.viewAll || p.assign} workQuick={workQuick} sort={sort} onOptions={(work,order)=>{setCare({on:false});setWorkQuick(work);setSort(order);}} />
       <Sheet open={labelsOpen} onOpenChange={setLabelsOpen}><SheetContent side="bottom" className="signal-mobile-sheet max-h-[85dvh] overflow-y-auto sm:max-w-xl sm:mx-auto"><SheetHeader className="mb-4"><SheetTitle>Nhãn cá nhân</SheetTitle></SheetHeader><SignalLabelManager uid={p.userId} catalog={false} sale={p.sale} personalOnly/></SheetContent></Sheet>
       {p.manage && <LostReasonsSheet open={reasonsOpen} onOpenChange={setReasonsOpen} />}
       <Sheet open={creating} onOpenChange={setCreating}>
@@ -343,8 +358,8 @@ export function SignalsPage() {
   );
 }
 
-function FilterSheet({ open, onOpenChange, value, onApply, data, showPeople, canSeeUnassigned, workQuick, sort, onOptions, peopleIds }: {
-  open: boolean; onOpenChange: (o: boolean) => void; value: ListFilter; onApply: (f: ListFilter) => void; data: Signal[]; showPeople: boolean; canSeeUnassigned: boolean; workQuick:WorkQuick; sort:SignalSort; onOptions:(work:WorkQuick,sort:SignalSort)=>void; peopleIds?: {sales:string[];creators:string[]};
+function FilterSheet({ warmDetails, open, onOpenChange, value, onApply, data, showPeople, canSeeUnassigned, workQuick, sort, onOptions, peopleIds }: {
+  warmDetails: () => void; open: boolean; onOpenChange: (o: boolean) => void; value: ListFilter; onApply: (f: ListFilter) => void; data: Signal[]; showPeople: boolean; canSeeUnassigned: boolean; workQuick:WorkQuick; sort:SignalSort; onOptions:(work:WorkQuick,sort:SignalSort)=>void; peopleIds?: {sales:string[];creators:string[]};
 }) {
   const name = useUserName();
   const prodOpts = useOptions("signal_products");
@@ -367,7 +382,10 @@ function FilterSheet({ open, onOpenChange, value, onApply, data, showPeople, can
             <label htmlFor="signal-detail-keywords" className="text-sm font-medium">Từ khóa trong chi tiết nhu cầu</label>
             <Input id="signal-detail-keywords" maxLength={300} value={f.detail?.text ?? ""}
               placeholder="Ví dụ: ấm chén, in logo"
-              onChange={e => set("detail", { text: e.target.value, mode: f.detail?.mode ?? "any" })} />
+              onChange={e => {
+                if (!f.detail?.text.trim() && e.target.value.trim()) warmDetails();
+                set("detail", { text: e.target.value, mode: f.detail?.mode ?? "any" });
+              }} />
             <p className="text-xs text-muted-foreground">Ngăn cách các cụm từ bằng dấu phẩy. Có thể gõ không dấu.</p>
             <select aria-label="Cách khớp từ khóa" className="h-10 w-full rounded-md border bg-background px-2 text-sm"
               value={f.detail?.mode ?? "any"}
