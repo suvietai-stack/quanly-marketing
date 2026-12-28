@@ -350,6 +350,19 @@ function FilterSheet({ open, onOpenChange, value, onApply, data, showPeople, can
         <SheetHeader className="p-4 pb-2"><SheetTitle>Bộ lọc</SheetTitle></SheetHeader>
         <div className="min-h-0 overflow-y-auto px-4 grid grid-cols-2 gap-3 pb-4">
 
+          <div className="col-span-2 space-y-2">
+            <label htmlFor="signal-detail-keywords" className="text-sm font-medium">Từ khóa trong chi tiết nhu cầu</label>
+            <Input id="signal-detail-keywords" maxLength={300} value={f.detail?.text ?? ""}
+              placeholder="Ví dụ: ấm chén, in logo"
+              onChange={e => set("detail", { text: e.target.value, mode: f.detail?.mode ?? "any" })} />
+            <p className="text-xs text-muted-foreground">Ngăn cách các cụm từ bằng dấu phẩy. Có thể gõ không dấu.</p>
+            <select aria-label="Cách khớp từ khóa" className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+              value={f.detail?.mode ?? "any"}
+              onChange={e => set("detail", { text: f.detail?.text ?? "", mode: e.target.value })}>
+              <option value="any">Chứa ít nhất một từ khóa</option>
+              <option value="all">Chứa tất cả từ khóa</option>
+            </select>
+          </div>
           <Field label="Lọc nhanh"><Pick value={work} onChange={v=>setWork((v||'all') as WorkQuick)} opts={[["all","Tất cả"],["high","Tiềm năng cao"],["action","Cần xử lý"],["overdue","Quá hạn xử lý"],["won","Đã chốt"]]}/></Field>
           <Field label="Sắp xếp"><Pick value={order} onChange={v=>setOrder((v||'priority') as SignalSort)} opts={SIGNAL_SORT_OPTIONS.map(([k,v])=>[k,v])}/></Field>
           <Field label="Giai đoạn"><Pick value={f.stage} onChange={v=>set('stage',v)} opts={Object.entries(STAGES)}/></Field>
@@ -382,7 +395,7 @@ function FilterSheet({ open, onOpenChange, value, onApply, data, showPeople, can
         </div>
         <div className="shrink-0 bg-background border-t p-3 pb-[max(12px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2">
           <Button variant="outline" size="lg" onClick={() => { onApply({ ...emptyFilter(), q: value.q }); onOptions("all",sort); onOpenChange(false); }}>Xóa bộ lọc</Button>
-          <Button size="lg" onClick={() => { onApply(f); onOptions(work,order); onOpenChange(false); }}>Áp dụng</Button>
+          <Button size="lg" onClick={() => { onApply({ ...f, detail: f.detail?.text.split(",").some(t => t.trim()) ? f.detail : undefined }); onOptions(work,order); onOpenChange(false); }}>Áp dụng</Button>
         </div>
       </SheetContent>
     </Sheet>
@@ -429,6 +442,7 @@ function ChipRow({ label, items, active, onPick, extra, max = 6 }: {
 function ActiveFilters({ f, name, onChange }: { f: ListFilter; name: (id: string | null) => string; onChange: (f: ListFilter) => void }) {
   const timeLabel: Record<string, string> = { today: "Hôm nay", "7d": "7 ngày", month: "Tháng này", custom: "Tùy chỉnh" };
   const chips: { key: keyof ListFilter; label: string }[] = [];
+  if (f.detail) chips.push({ key: "detail", label: `Chi tiết (${f.detail.mode === "all" ? "tất cả" : "ít nhất một"}): ${f.detail.text}` });
   if (f.potential) chips.push({key:'potential',label:`Tiềm năng: ${POTENTIAL_LABEL[f.potential]}`});
   if (f.stage) chips.push({key:'stage',label:`Giai đoạn: ${STAGES[f.stage]}`});
   if (f.labelId) chips.push({key:'labelId',label:'Nhãn đã chọn'});
@@ -451,7 +465,7 @@ function ActiveFilters({ f, name, onChange }: { f: ListFilter; name: (id: string
       <span className="text-xs text-muted-foreground">Đang lọc:</span>
       {chips.map((c) => (
         <button key={c.key} onClick={() => clear(c.key)} title="Bấm để gỡ điều kiện"
-          className="rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs font-medium hover:bg-primary/20">
+          className="max-w-full break-words rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs font-medium hover:bg-primary/20">
           {c.label} ×
         </button>
       ))}

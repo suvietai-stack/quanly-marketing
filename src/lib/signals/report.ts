@@ -162,7 +162,22 @@ export function reportInsights(args: {
 /** Lọc nhanh chỉ theo trạng thái (không còn lọc lịch hẹn). */
 export type Quick = "all" | "unassigned" | SignalStatus;
 export type TimeRange = "" | "today" | "7d" | "month" | "custom";
+export type DetailSearch = { text: string; mode: 'any' | 'all' };
+
+const foldDetail = (s: string) => s.toLowerCase().normalize('NFD')
+  .replace(/[\u0300\u0301\u0303\u0309\u0323\u0302\u0306\u031b]/g, '')
+  .replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+
+export function matchesDetail(value: string | null, filter: DetailSearch) {
+  const terms = filter.text.split(',').map(foldDetail).filter(Boolean);
+  const text = foldDetail(value ?? '');
+  return !terms.length || (filter.mode === 'all'
+    ? terms.every(term => text.includes(term))
+    : terms.some(term => text.includes(term)));
+}
+
 export interface ListFilter {
+  detail?: DetailSearch;
   potential?: Potential; labelId?: string; stage?: Stage; nextFrom?: string; nextTo?: string;
   q?: string; quick: Quick; time: TimeRange; from?: string; to?: string;
   source?: string; product?: string; needGroup?: string; saleId?: string; creatorId?: string;
@@ -191,6 +206,7 @@ export function applyDetailFilter(list: Signal[], f: ListFilter, today = todayKe
   const t = f.q?.trim().toLowerCase();
   const [from, to] = timeBounds(f, today);
   return list.filter((s) => {
+    if (f.detail && !matchesDetail(s.need_detail ?? null, f.detail)) return false;
     if(f.potential && potentialOf(s)!==f.potential) return false;
     if(f.labelId && !s.label_ids?.includes(f.labelId)) return false;
     if(f.stage && stageOf(s)!==f.stage) return false;
