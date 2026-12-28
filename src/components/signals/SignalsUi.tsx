@@ -38,7 +38,7 @@ import { appliedSignalFilters, MOBILE_SIGNAL_BATCH } from '@/lib/signals/mobileL
 import { SignalMobileCard } from './SignalMobileCard';
 import { SignalAssignmentDialog } from './SignalAssignmentDialog';
 import { SignalToCrm } from './SignalToCrm';
-import { signalPage, signalCounts, signalById, listParams, changeToken } from '@/lib/signals/paged';
+import { searchSignalDetails, signalPage, signalCounts, signalById, listParams, changeToken } from '@/lib/signals/paged';
 import { matchesSignalStatus, signalStatusTabs, SIGNAL_SORT_OPTIONS } from '@/lib/signals/listPriority';
 import { observedSignalChange, SIGNAL_TOKEN_POLL_INTERVAL_MS } from '@/lib/signals/polling';
 
@@ -181,7 +181,14 @@ export function SignalsPage() {
   const signature=JSON.stringify(params)+sort;
   useEffect(()=>setDesktopPage(0),[signature]);
   const counts=useQuery({queryKey:['sig:counts',p.userId,params],queryFn:({signal})=>signalCounts(params,signal),enabled:!!p.userId,staleTime:30000,retry:false,refetchOnWindowFocus:false});
-  const pages=useInfiniteQuery({queryKey:['sig:page',p.userId,params,sort,mobile,desktopPage],initialPageParam:0,queryFn:({pageParam,signal})=>signalPage(params,sort,mobile?pageParam:desktopPage*40,mobile?30:40,signal),getNextPageParam:(last,all)=>last.rows.length===30?all.length*30:undefined,enabled:!!p.userId&&viewportReady,staleTime:30000,retry:false,refetchOnWindowFocus:false});
+  const searching = !!params.detail;
+  const [shown,setShown] = useState(30);
+  useEffect(()=>setShown(30),[signature]);
+  const pages=useInfiniteQuery({queryKey:['sig:page',p.userId,params,sort,mobile,searching?0:desktopPage],initialPageParam:0,
+    queryFn:({pageParam,signal})=>params.detail
+      ? searchSignalDetails(params, params.detail, sort, signal)
+      : signalPage(params,sort,mobile?pageParam:desktopPage*40,mobile?30:40,signal),
+    getNextPageParam:(last,all)=>!searching && last.rows.length===30?all.length*30:undefined,enabled:!!p.userId&&viewportReady,staleTime:30000,retry:false,refetchOnWindowFocus:false});
   const token=useQuery({queryKey:['sig:token',p.userId],queryFn:({signal})=>changeToken(signal),enabled:!!p.userId&&pages.isSuccess&&counts.isSuccess&&!pages.isFetching&&!counts.isFetching,staleTime:60000,refetchInterval:q=>q.state.status==='error'?false:SIGNAL_TOKEN_POLL_INTERVAL_MS,refetchIntervalInBackground:false,retry:false,refetchOnWindowFocus:true});
   const previousToken=useRef<{userId:string|null;token:string|undefined}>({userId:p.userId,token:undefined});
   const qc=useQueryClient();
@@ -190,24 +197,30 @@ export function SignalsPage() {
     if(observedSignalChange(previousToken.current.token,token.data))void qc.invalidateQueries({predicate:q=>String(q.queryKey[0]).startsWith('sig:')&&q.queryKey[0]!=='sig:token'&&q.queryKey[1]===p.userId});
     if(token.data!==undefined)previousToken.current.token=token.data;
   },[token.data,p.userId,qc]);
-  const data=pages.data?.pages.flatMap(page=>page.rows)??[];
+  const first = pages.data?.pages[0];
+  const facets = searching ? first?.facets : counts.data;
+  const data = searching
+    ? first?.rows.slice(mobile ? 0 : desktopPage*40, mobile ? shown : (desktopPage+1)*40) ?? []
+    : pages.data?.pages.flatMap(page=>page.rows)??[];
+  const hasMore = searching ? shown < (first?.rows.length ?? 0) : pages.hasNextPage;
+  const loadMore = () => searching ? setShown(n=>n+30) : void pages.fetchNextPage();
   const list=data;
   const last=Object.fromEntries(data.filter(s=>s.last_note).map(s=>[s.id,s.last_note as LastNote]));
   const isLoading=pages.isPending;
   const error=pages.error;
-  const total=counts.data?.total;
+  const total=facets?.total;
   const canSeeUnassigned=p.assign||p.viewAll||p.create;
   const quickTabs=signalStatusTabs(canSeeUnassigned);
   const mine=counts.data?.mine;
-  const count=(k:Quick):number|'—'=>counts.data?counts.data.status[k]??0:'—';
+  const count=(k:Quick):number|'—'=>facets?facets.status[k]??0:'—';
   const needOpts=useOptions('signal_need_groups');
-  const needCount=(g?:string):number|'—'=>counts.data?counts.data.needs[g??'all']??0:'—';
+  const needCount=(g?:string):number|'—'=>facets?facets.needs[g??'all']??0:'—';
   const selected=useQuery({queryKey:['sig:detail',p.userId,openId],queryFn:()=>openId?signalById(openId):null,enabled:!!openId&&!!p.userId});
   const open=selected.data??null;
   const denied=!!openId&&!selected.isPending&&!open;
   const extra=appliedSignalFilters(f,null,workQuick);
   const sentinel=useRef<HTMLDivElement>(null);
-  useEffect(()=>{const el=sentinel.current;if(!el||!mobile||pages.isFetchNextPageError)return;const observer=new IntersectionObserver(entries=>{if(entries[0]?.isIntersecting&&pages.hasNextPage&&!pages.isFetchingNextPage)void pages.fetchNextPage();},{rootMargin:'250px'});observer.observe(el);return()=>observer.disconnect();},[mobile,pages.hasNextPage,pages.isFetchingNextPage,pages.isFetchNextPageError,data.length]);
+  useEffect(()=>{const el=sentinel.current;if(!el||!mobile||pages.isFetchNextPageError)return;const observer=new IntersectionObserver(entries=>{if(entries[0]?.isIntersecting&&hasMore&&!pages.isFetchingNextPage)loadMore();},{rootMargin:'250px'});observer.observe(el);return()=>observer.disconnect();},[mobile,hasMore,searching,pages.isFetchingNextPage,pages.isFetchNextPageError,data.length]);
 
 
   return (
@@ -250,7 +263,7 @@ export function SignalsPage() {
         <span className="pointer-events-none absolute right-0 top-0 grid h-9 w-4 place-items-center bg-background text-muted-foreground" aria-hidden="true">›</span>
       </div>
       <div className="hidden md:block rounded-2xl border bg-card p-3 shadow-sm space-y-2.5">
-        <ChipRow label="Nhóm nhu cầu" items={[{ k: "", label: "Tất cả", n: needCount(undefined) }, ...needOpts.names.filter((n) => n === f.needGroup || !counts.data || Number(needCount(n)) > 0).map((n) => ({ k: n, label: n, n: needCount(n) }))]}
+        <ChipRow label="Nhóm nhu cầu" items={[{ k: "", label: "Tất cả", n: needCount(undefined) }, ...needOpts.names.filter((n) => n === f.needGroup || !facets || Number(needCount(n)) > 0).map((n) => ({ k: n, label: n, n: needCount(n) }))]}
           active={f.needGroup ?? ""} onPick={(k) => { setCare({ on: false }); setF((y) => ({ ...y, needGroup: k || undefined })); }} />
         <ChipRow label="Trạng thái" max={quickTabs.length} items={quickTabs.map((x) => ({ k: x.k, label: x.label, n: count(x.k) }))}
           active={care.on ? "__care__" : f.quick} onPick={(k) => { setCare({ on: false }); setF((y) => ({ ...y, quick: k as Quick })); }}
@@ -267,7 +280,7 @@ export function SignalsPage() {
           <>
             <div className="md:hidden space-y-2">
               {list.map(s => <SignalMobileCard key={s.id} s={s} status={<StatusPill s={s}/>} owner={s.assigned_to ? name(s.assigned_to) : 'Chưa phân công'} labels={labels.data??[]} onOpen={()=>setOpenId(s.id)}/>)}
-              <div ref={sentinel} className="space-y-2 pt-2 text-center"><p className="text-xs text-muted-foreground">{list.length} / {total??'—'} tín hiệu</p>{pages.hasNextPage&&<Button variant="outline" className="h-11 w-full" disabled={pages.isFetchingNextPage} onClick={()=>void pages.fetchNextPage()}>{pages.isFetchingNextPage?'Đang tải…':'Tải thêm'}</Button>}</div>
+              <div ref={sentinel} className="space-y-2 pt-2 text-center"><p className="text-xs text-muted-foreground">{list.length} / {total??'—'} tín hiệu</p>{hasMore&&<Button variant="outline" className="h-11 w-full" disabled={pages.isFetchingNextPage} onClick={loadMore}>{pages.isFetchingNextPage?'Đang tải…':'Tải thêm'}</Button>}</div>
             </div>
             <div className="hidden md:block rounded-2xl border bg-card overflow-x-auto shadow-sm">
               <table className="w-full text-sm">
