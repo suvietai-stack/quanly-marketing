@@ -25,6 +25,14 @@ function vnPeriod() {
   const value = (type: string) => Number(parts.find(p => p.type === type)?.value || 1);
   return { year: value('year'), month: value('month') };
 }
+function nextPlanPeriod(kind: CenterPlanPeriod, current = vnPeriod()) {
+  if (kind === 'year') return { year: current.year + 1, period: 1 };
+  if (kind === 'quarter') {
+    const quarter = Math.ceil(current.month / 3);
+    return { year: current.year + (quarter === 4 ? 1 : 0), period: quarter === 4 ? 1 : quarter + 1 };
+  }
+  return { year: current.year + (current.month === 12 ? 1 : 0), period: current.month === 12 ? 1 : current.month + 1 };
+}
 const humanArea: Record<CenterPlanArea, string> = {
   b2b: 'Kinh doanh B2B',
   distribution: 'Phân Phối',
@@ -54,8 +62,8 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const {isSuperAdmin} = useCurrentUser();
   const current = vnPeriod();
   const [kind, setKind] = useState<CenterPlanPeriod>('month');
-  const [year, setYear] = useState(current.year);
-  const [period, setPeriod] = useState(current.month);
+  const [year, setYear] = useState(() => nextPlanPeriod('month', current).year);
+  const [period, setPeriod] = useState(() => nextPlanPeriod('month', current).period);
   const [editorOpen, setEditorOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [notes, setNotes] = useState('');
@@ -130,7 +138,9 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
   const changeKind = (value: string) => {
     const next = value as CenterPlanPeriod;
     setKind(next);
-    setPeriod(next === 'month' ? current.month : next === 'quarter' ? Math.ceil(current.month / 3) : 1);
+    const target = nextPlanPeriod(next);
+    setYear(target.year);
+    setPeriod(target.period);
   };
 
   if (access.isPending) return <p role="status" className="text-sm text-muted-foreground">Đang xác minh quyền theo vị trí…</p>;
@@ -154,8 +164,11 @@ export function CenterPlans({ area }: { area: CenterPlanArea }) {
       <Tabs value={kind} onValueChange={changeKind}>
         <TabsList><TabsTrigger value="month">Tháng</TabsTrigger><TabsTrigger value="quarter">Quý</TabsTrigger><TabsTrigger value="year">Năm</TabsTrigger></TabsList>
       </Tabs>
-      <Input type="number" aria-label="Năm kế hoạch" min={2000} max={2200} className="w-28" value={year}
-        onChange={e => { const n = Number(e.target.value); if (n >= 2000 && n <= 2200) setYear(n); }} />
+      <Select value={String(year)} onValueChange={v => setYear(Number(v))}>
+        <SelectTrigger aria-label="Năm kế hoạch" className="w-28"><SelectValue /></SelectTrigger>
+        <SelectContent>{Array.from({ length: 201 }, (_, i) => 2200 - i).map(y =>
+          <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
+      </Select>
       {maxPeriod > 1 && <Select value={String(period)} onValueChange={v => setPeriod(Number(v))}>
         <SelectTrigger aria-label="Kỳ kế hoạch" className="w-32"><SelectValue /></SelectTrigger>
         <SelectContent>{Array.from({ length: maxPeriod }, (_, i) =>
